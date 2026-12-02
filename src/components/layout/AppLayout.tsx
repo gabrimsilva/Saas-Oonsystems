@@ -8,6 +8,7 @@ import { useEstabelecimento } from "@/contexts/EstabelecimentoContext"
 import { configuracaoService } from "@/services"
 import SeletorEstabelecimento from "@/components/estabelecimento/SeletorEstabelecimento"
 import AvisoTeste from "@/components/AvisoTeste"
+import BotaoSugestao from "@/components/sugestoes/BotaoSugestao"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import MenuLateral from "./MenuLateral"
@@ -197,6 +198,8 @@ export default function AppLayout({ children, onLogout, currentPage = "dashboard
           <AvisoTeste />
           {children}
         </div>
+        {/* Caixa de sugestões (fora do PDV e das Comandas, que usam o rodapé no celular) */}
+        {podeAcessarPagina("sugestoes") && currentPage !== "pdv" && currentPage !== "comandas" && <BotaoSugestao />}
       </main>
     </div>
   )

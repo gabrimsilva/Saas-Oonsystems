@@ -56,6 +56,7 @@ const Estabelecimentos = lazyComRecarga(() => import("@/pages/Estabelecimentos")
 const Usuarios = lazyComRecarga(() => import("@/pages/Usuarios"))
 const Auditoria = lazyComRecarga(() => import("@/pages/Auditoria"))
 const MeuPlano = lazyComRecarga(() => import("@/pages/MeuPlano"))
+const Sugestoes = lazyComRecarga(() => import("@/pages/Sugestoes"))
 const PlataformaLayout = lazyComRecarga(() => import("@/pages/plataforma/PlataformaLayout"))
 // Vitrine do design system: só existe em desenvolvimento
 const VitrineUI = import.meta.env.DEV ? lazyComRecarga(() => import("@/pages/dev/VitrineUI")) : null
@@ -64,6 +65,7 @@ const PlataformaMensalidades = lazyComRecarga(() => import("@/pages/plataforma/M
 const PlataformaFinanceiro = lazyComRecarga(() => import("@/pages/plataforma/FinanceiroPage"))
 const PlataformaContasPagar = lazyComRecarga(() => import("@/pages/plataforma/ContasPagarPage"))
 const PlataformaAlertas = lazyComRecarga(() => import("@/pages/plataforma/AlertasPage"))
+const PlataformaSugestoes = lazyComRecarga(() => import("@/pages/plataforma/SugestoesPage"))
 const PlataformaPlanos = lazyComRecarga(() => import("@/pages/plataforma/PlanosPage"))
 const PlataformaAuditoria = lazyComRecarga(() => import("@/pages/plataforma/AuditoriaPage"))
 const Cadastro = lazyComRecarga(() => import("@/pages/Cadastro"))
@@ -338,6 +340,7 @@ function AdminSystem() {
           <Route path="/usuarios" element={<Usuarios />} />
           <Route path="/auditoria" element={<Auditoria />} />
           <Route path="/meu-plano" element={<MeuPlano />} />
+          <Route path="/sugestoes" element={<Sugestoes />} />
 
           {/* Rota padrão */}
           <Route path="*" element={<Navigate to="/sistema/dashboard" replace />} />
@@ -541,6 +544,7 @@ function App() {
               <Route path="financeiro" element={<Suspense fallback={<LoadingSpinner />}><PlataformaFinanceiro /></Suspense>} />
               <Route path="contas-a-pagar" element={<Suspense fallback={<LoadingSpinner />}><PlataformaContasPagar /></Suspense>} />
               <Route path="alertas" element={<Suspense fallback={<LoadingSpinner />}><PlataformaAlertas /></Suspense>} />
+              <Route path="sugestoes" element={<Suspense fallback={<LoadingSpinner />}><PlataformaSugestoes /></Suspense>} />
               <Route path="planos" element={<Suspense fallback={<LoadingSpinner />}><PlataformaPlanos /></Suspense>} />
               <Route path="auditoria" element={<Suspense fallback={<LoadingSpinner />}><PlataformaAuditoria /></Suspense>} />
               <Route path="*" element={<Navigate to="/plataforma" replace />} />

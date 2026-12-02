@@ -11,6 +11,7 @@ import {
   Building2,
   DollarSign,
   FileClock,
+  Lightbulb,
   LogOut,
   Menu,
   Package,
@@ -30,6 +31,7 @@ import {
   type ContaPagar,
   type Plano,
 } from '@/services/plataformaService'
+import { sugestaoService } from '@/services/sugestaoService'
 import { Carregando } from './comum'
 import VerificacaoDuasEtapas from './VerificacaoDuasEtapas'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -44,6 +46,8 @@ export interface DadosPlataforma {
   recarregar: () => Promise<void>
   /** Atualiza os alertas de contas (chamar depois de pagar/editar contas) */
   recarregarContas: () => Promise<void>
+  /** Atualiza o número de sugestões novas no menu */
+  recarregarSugestoes: () => Promise<void>
 }
 
 export const useDadosPlataforma = () => useOutletContext<DadosPlataforma>()
@@ -54,6 +58,7 @@ const MENU = [
   { para: '/plataforma/financeiro', rotulo: 'Financeiro', icone: DollarSign },
   { para: '/plataforma/contas-a-pagar', rotulo: 'Contas a pagar', icone: WalletCards },
   { para: '/plataforma/alertas', rotulo: 'Alertas', icone: Bell },
+  { para: '/plataforma/sugestoes', rotulo: 'Sugestões', icone: Lightbulb },
   { para: '/plataforma/planos', rotulo: 'Planos', icone: Package },
   { para: '/plataforma/auditoria', rotulo: 'Auditoria', icone: FileClock },
 ]
@@ -66,6 +71,15 @@ export default function PlataformaLayout() {
   const [carregando, setCarregando] = useState(true)
   const [menuAberto, setMenuAberto] = useState(false)
   const [contasAbertas, setContasAbertas] = useState<ContaPagar[]>([])
+  const [sugestoesNovas, setSugestoesNovas] = useState(0)
+
+  const recarregarSugestoes = useCallback(async () => {
+    try {
+      setSugestoesNovas(await sugestaoService.contarAbertas())
+    } catch (e) {
+      console.error('Erro ao contar as sugestões novas', e)
+    }
+  }, [])
 
   // Só as contas em aberto importam para os alertas (pagas desde hoje = nenhuma antiga)
   const recarregarContas = useCallback(async () => {
@@ -111,9 +125,10 @@ export default function PlataformaLayout() {
       if (jaVerificado) {
         recarregar()
         recarregarContas()
+        recarregarSugestoes()
       }
     })
-  }, [recarregar, recarregarContas])
+  }, [recarregar, recarregarContas, recarregarSugestoes])
 
   const alertas = useMemo(() => calcularAlertas(clientes, planos), [clientes, planos])
   const alertasContas = useMemo(() => calcularAlertasContas(contasAbertas), [contasAbertas])
@@ -143,6 +158,8 @@ export default function PlataformaLayout() {
         onConcluido={() => {
           setVerificado(true)
           recarregar()
+          recarregarContas()
+          recarregarSugestoes()
         }}
       />
     )
@@ -190,6 +207,14 @@ export default function PlataformaLayout() {
                   aria-label={`${contasPendentes} contas vencidas ou vencendo hoje`}
                 >
                   {contasPendentes}
+                </span>
+              )}
+              {para.endsWith('sugestoes') && sugestoesNovas > 0 && (
+                <span
+                  className="min-w-5 h-5 px-1.5 rounded-full bg-info/15 text-[11px] font-semibold text-info flex items-center justify-center"
+                  aria-label={`${sugestoesNovas} sugestões novas`}
+                >
+                  {sugestoesNovas}
                 </span>
               )}
               {para.endsWith('alertas') && alertasImportantes > 0 && (
@@ -243,7 +268,7 @@ export default function PlataformaLayout() {
           <span className="text-sm font-semibold">OonSystems · Plataforma</span>
         </header>
         <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
-          <Outlet context={{ clientes, planos, alertas, alertasContas, carregando, recarregar, recarregarContas } satisfies DadosPlataforma} />
+          <Outlet context={{ clientes, planos, alertas, alertasContas, carregando, recarregar, recarregarContas, recarregarSugestoes } satisfies DadosPlataforma} />
         </main>
       </div>
     </div>

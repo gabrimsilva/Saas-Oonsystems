@@ -17,6 +17,7 @@ import {
   Info,
   Layers,
   LayoutDashboard,
+  Lightbulb,
   Package,
   Palette,
   Printer,
@@ -116,6 +117,10 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         ],
       },
     ],
+  },
+  {
+    titulo: 'Ajuda',
+    itens: [{ id: 'sugestoes', titulo: 'Sugestões', icone: Lightbulb }],
   },
 ]
 

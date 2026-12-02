@@ -384,6 +384,10 @@ export function usePermissoes() {
     if (pagina === 'meu-plano') {
       return perfil === 'administrador_geral'
     }
+    // Caixa de sugestões: qualquer usuário do cliente
+    if (pagina === 'sugestoes') {
+      return perfil !== null
+    }
 
     // Por padrão, negar acesso
     return false
