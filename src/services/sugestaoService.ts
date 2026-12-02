@@ -32,6 +32,8 @@ export interface Sugestao {
   devolutiva: string | null
   devolutiva_em: string | null
   justificativa_cancelamento: string | null
+  /** A OonSystems respondeu e ninguém do cliente abriu ainda */
+  resposta_nao_lida: boolean
   status_em: string
   criado_em: string
   atualizado_em: string
@@ -90,6 +92,25 @@ export const TIPOS_ANEXO = [
 export const ACEITA_ANEXO = '.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp4'
 
 const PASTA = 'sugestoes-anexos'
+
+/** Cliente do usuário logado (guardado por usuário durante a sessão da aba) */
+let tenantEmCache: { userId: string; tenantId: string } | null = null
+async function tenantDoUsuario(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession()
+  const userId = session?.user.id
+  if (!userId) throw new Error('Entre novamente para usar as sugestões')
+  if (tenantEmCache?.userId === userId) return tenantEmCache.tenantId
+  const { data, error } = await supabase
+    .from('usuarios_estabelecimento')
+    .select('tenant_id')
+    .eq('user_id', userId)
+    .eq('ativo', true)
+    .limit(1)
+    .maybeSingle()
+  if (error || !data?.tenant_id) throw new Error('Seu usuário não está ligado a um cliente')
+  tenantEmCache = { userId, tenantId: data.tenant_id as string }
+  return tenantEmCache.tenantId
+}
 
 /** Motivo de recusa do arquivo, ou null se pode anexar */
 export function validarAnexo(arquivo: File): string | null {
@@ -162,11 +183,26 @@ export function ordenarSugestoes(lista: Sugestao[], ordem: OrdemSugestoes): Suge
 }
 
 export const sugestaoService = {
-  /** Cliente: as do próprio cliente. Plataforma: todas (a RLS decide). */
+  /** Plataforma: todas as sugestões (a RLS só libera para o administrador). */
   async listar(): Promise<Sugestao[]> {
     const { data, error } = await supabase
       .from('sugestoes')
       .select('*')
+      .order('criado_em', { ascending: false })
+    if (error) throw new Error(`Erro ao carregar as sugestões: ${error.message}`)
+    return (data ?? []) as Sugestao[]
+  },
+
+  /**
+   * Cliente: só as do próprio cliente. O filtro é necessário porque quem é
+   * também administrador da plataforma enxerga as de todos pela RLS.
+   */
+  async listarDoCliente(): Promise<Sugestao[]> {
+    const tenantId = await tenantDoUsuario()
+    const { data, error } = await supabase
+      .from('sugestoes')
+      .select('*')
+      .eq('tenant_id', tenantId)
       .order('criado_em', { ascending: false })
     if (error) throw new Error(`Erro ao carregar as sugestões: ${error.message}`)
     return (data ?? []) as Sugestao[]
@@ -182,6 +218,24 @@ export const sugestaoService = {
     return count ?? 0
   },
 
+  /** Cliente: quantas têm resposta da OonSystems ainda não aberta */
+  async contarRespostasNaoLidas(): Promise<number> {
+    const tenantId = await tenantDoUsuario()
+    const { count, error } = await supabase
+      .from('sugestoes')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .eq('resposta_nao_lida', true)
+    if (error) throw new Error(error.message)
+    return count ?? 0
+  },
+
+  /** Cliente: abriu a sugestão, a resposta deixa de ser novidade */
+  async marcarLida(id: string): Promise<void> {
+    const { error } = await supabase.rpc('marcar_sugestao_lida', { p_id: id })
+    if (error) throw new Error(error.message)
+  },
+
   /**
    * Envia a sugestão. Os anexos sobem antes (na pasta do cliente/sugestão) e,
    * se a gravação falhar, são apagados.
@@ -194,16 +248,7 @@ export const sugestaoService = {
     }
 
     // Cliente do usuário logado (a pasta dos anexos é por cliente; o banco confere de novo)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error('Entre novamente para enviar a sugestão')
-    const { data: vinculo, error: erroVinculo } = await supabase
-      .from('usuarios_estabelecimento')
-      .select('tenant_id')
-      .eq('user_id', user.id)
-      .eq('ativo', true)
-      .maybeSingle()
-    if (erroVinculo || !vinculo?.tenant_id) throw new Error('Seu usuário não está ligado a um cliente')
-    const tenantId: string = vinculo.tenant_id
+    const tenantId = await tenantDoUsuario()
 
     const id = crypto.randomUUID()
     const anexos: AnexoSugestao[] = []

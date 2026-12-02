@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Lightbulb, Plus } from 'lucide-react'
+import { Lightbulb, MessageSquareReply, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CabecalhoPagina, EstadoVazio, TabelaCarregando } from '@/components/ui/feedback'
 import {
@@ -25,6 +25,7 @@ import {
   type ValoresFiltro,
 } from '@/components/sugestoes/comum'
 import ModalNovaSugestao from '@/components/sugestoes/ModalNovaSugestao'
+import { informarRespostasSugestoes } from '@/hooks/useRespostasSugestoes'
 import {
   filtrarSugestoes,
   ordenarSugestoes,
@@ -40,7 +41,9 @@ export default function Sugestoes() {
 
   const carregar = useCallback(async () => {
     try {
-      setSugestoes(await sugestaoService.listar())
+      const lista = await sugestaoService.listarDoCliente()
+      setSugestoes(lista)
+      informarRespostasSugestoes(lista.filter((s) => s.resposta_nao_lida).length)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Erro ao carregar as sugestões', { id: 'sugestoes' })
       setSugestoes([])
@@ -48,6 +51,20 @@ export default function Sugestoes() {
   }, [])
 
   useEffect(() => { carregar() }, [carregar])
+
+  // Abrir a sugestão marca a resposta como lida (o selo some na hora)
+  const abrir = (s: Sugestao) => {
+    setAberta(s)
+    if (!s.resposta_nao_lida) return
+    setSugestoes((atual) => {
+      const nova = (atual ?? []).map((x) => (x.id === s.id ? { ...x, resposta_nao_lida: false } : x))
+      informarRespostasSugestoes(nova.filter((x) => x.resposta_nao_lida).length)
+      return nova
+    })
+    sugestaoService.marcarLida(s.id).catch(() => { /* volta a aparecer na próxima carga */ })
+  }
+
+  const naoLidas = (sugestoes ?? []).filter((s) => s.resposta_nao_lida).length
 
   // Contagem por status respeita os outros filtros
   const semStatus = useMemo(
@@ -69,6 +86,17 @@ export default function Sugestoes() {
         acoes={<Button onClick={() => setNova(true)}><Plus /> Nova sugestão</Button>}
       />
 
+      {naoLidas > 0 && (
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
+          <MessageSquareReply className="size-5 shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            {naoLidas === 1
+              ? 'A OonSystems respondeu 1 sugestão sua. Ela está marcada com "Nova resposta" abaixo.'
+              : `A OonSystems respondeu ${naoLidas} sugestões suas. Elas estão marcadas com "Nova resposta" abaixo.`}
+          </span>
+        </div>
+      )}
+
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         <FiltrosSugestoes valores={filtro} onChange={setFiltro} contagem={contagem} />
         {!sugestoes ? (
@@ -81,7 +109,7 @@ export default function Sugestoes() {
             className="py-12"
           />
         ) : (
-          <ListaSugestoes sugestoes={visiveis} onAbrir={setAberta} />
+          <ListaSugestoes sugestoes={visiveis} onAbrir={abrir} />
         )}
       </section>
 

@@ -16,6 +16,7 @@ import MenuUsuario from "./MenuUsuario"
 import { filtrarMenu, localizarPagina } from "./navegacao"
 import { BotaoBusca, BuscaGlobal, useAtalhoBusca } from "./BuscaGlobal"
 import { useAplicarTema } from "@/hooks/useTema"
+import { useRespostasSugestoes } from "@/hooks/useRespostasSugestoes"
 
 interface AppLayoutProps {
   children: React.ReactNode
@@ -101,6 +102,9 @@ export default function AppLayout({ children, onLogout, currentPage = "dashboard
   const [buscaAberta, setBuscaAberta] = useState(false)
   const abrirBusca = useCallback(() => setBuscaAberta(true), [])
   useAtalhoBusca(abrirBusca)
+  // Respostas novas da OonSystems na caixa de sugestões (número no menu e no botão)
+  const podeSugerir = podeAcessarPagina("sugestoes")
+  useRespostasSugestoes(podeSugerir)
 
   return (
     <div className="flex h-dvh w-full bg-background">
@@ -199,7 +203,9 @@ export default function AppLayout({ children, onLogout, currentPage = "dashboard
           {children}
         </div>
         {/* Caixa de sugestões (fora do PDV e das Comandas, que usam o rodapé no celular) */}
-        {podeAcessarPagina("sugestoes") && currentPage !== "pdv" && currentPage !== "comandas" && <BotaoSugestao />}
+        {podeSugerir && currentPage !== "pdv" && currentPage !== "comandas" && (
+          <BotaoSugestao naPaginaSugestoes={currentPage === "sugestoes"} />
+        )}
       </main>
     </div>
   )

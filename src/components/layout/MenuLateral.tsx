@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useRespostasSugestoes } from '@/hooks/useRespostasSugestoes'
 import { ramoAtivo, itemAtivo, type GrupoMenu, type ItemMenu } from './navegacao'
 
 interface MenuLateralProps {
@@ -29,6 +30,11 @@ function ComTooltip({ ativo, rotulo, children }: { ativo: boolean; rotulo: strin
 
 export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido = false }: MenuLateralProps) {
   const [abertos, setAbertos] = useState<Record<string, boolean>>({})
+  // Número ao lado do item (hoje: respostas novas da OonSystems nas sugestões)
+  const respostasNovas = useRespostasSugestoes()
+  const selos: Record<string, { n: number; rotulo: string }> = {
+    sugestoes: { n: respostasNovas, rotulo: respostasNovas === 1 ? '1 resposta nova' : `${respostasNovas} respostas novas` },
+  }
 
   // Abre automaticamente o submenu da página atual
   useEffect(() => {
@@ -57,6 +63,7 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
     const ramo = ramoAtivo(item, paginaAtual)
     const aberto = !!abertos[item.id] && !recolhido
     const Icone = item.icone
+    const selo = selos[item.id]?.n ? selos[item.id] : null
 
     // Grupo sem página própria (Configurações): abre o submenu; recolhido, vai ao 1º subitem
     const clicar = () => {
@@ -68,7 +75,7 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
     return (
       <li key={item.id}>
         <div className="relative">
-          <ComTooltip ativo={recolhido} rotulo={item.titulo}>
+          <ComTooltip ativo={recolhido} rotulo={selo ? `${item.titulo} (${selo.rotulo})` : item.titulo}>
             <button
               type="button"
               onClick={clicar}
@@ -85,6 +92,14 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
               )}
               <Icone className={cn('size-[18px] shrink-0', ativoProprio || (recolhido && ramo) ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
               {!recolhido && <span className="truncate">{item.titulo}</span>}
+              {selo && (recolhido ? (
+                <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" aria-label={selo.rotulo} />
+              ) : (
+                <span className="ml-auto rounded-full bg-destructive px-1.5 py-px text-[11px] font-semibold tabular-nums text-white" title={selo.rotulo}>
+                  <span aria-hidden="true">{selo.n}</span>
+                  <span className="sr-only">{selo.rotulo}</span>
+                </span>
+              ))}
             </button>
           </ComTooltip>
 

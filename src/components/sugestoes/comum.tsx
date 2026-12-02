@@ -232,6 +232,8 @@ export function ListaSugestoes({
   /** Só na plataforma: mostra de qual cliente é */
   nomeCliente?: (tenantId: string) => string
 }) {
+  // Na plataforma o selo "Nova resposta" não faz sentido (é o aviso do cliente)
+  const doCliente = !nomeCliente
   return (
     <ul className="divide-y divide-border">
       {sugestoes.map((s) => (
@@ -244,6 +246,11 @@ export function ListaSugestoes({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-xs tabular-nums text-muted-foreground">#{s.numero}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-foreground">{s.titulo}</span>
+              {doCliente && s.resposta_nao_lida && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-semibold text-white">
+                  <MessageSquareReply className="size-3" aria-hidden="true" /> Nova resposta
+                </span>
+              )}
               <SeloStatus status={s.status} />
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
