@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, NavLink, Outlet, useOutletContext } from 'react-router-dom'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   Bell,
@@ -130,6 +130,19 @@ export default function PlataformaLayout() {
     })
   }, [recarregar, recarregarContas, recarregarSugestoes])
 
+  // Sugestões: atualiza a cada 2 minutos e ao voltar para a aba
+  useEffect(() => {
+    if (!verificado) return
+    const aoVoltar = () => { if (document.visibilityState === 'visible') recarregarSugestoes() }
+    document.addEventListener('visibilitychange', aoVoltar)
+    const timer = window.setInterval(recarregarSugestoes, 2 * 60 * 1000)
+    return () => {
+      document.removeEventListener('visibilitychange', aoVoltar)
+      window.clearInterval(timer)
+    }
+  }, [verificado, recarregarSugestoes])
+  useAvisoSugestoes(sugestoesNovas)
+
   const alertas = useMemo(() => calcularAlertas(clientes, planos), [clientes, planos])
   const alertasContas = useMemo(() => calcularAlertasContas(contasAbertas), [contasAbertas])
   const alertasImportantes =
@@ -212,7 +225,7 @@ export default function PlataformaLayout() {
               {para.endsWith('sugestoes') && sugestoesNovas > 0 && (
                 <span
                   className="min-w-5 h-5 px-1.5 rounded-full bg-info/15 text-[11px] font-semibold text-info flex items-center justify-center"
-                  aria-label={`${sugestoesNovas} sugestões novas`}
+                  aria-label={`${sugestoesNovas} sugestões aguardando (novas ou com mensagem do cliente)`}
                 >
                   {sugestoesNovas}
                 </span>
@@ -273,4 +286,45 @@ export default function PlataformaLayout() {
       </div>
     </div>
   )
+}
+
+const CHAVE_SUGESTOES_AVISADAS = 'oonsystems_plataforma_sugestoes_avisadas'
+
+/**
+ * Aviso na tela quando há sugestão nova ou mensagem/reabertura de cliente:
+ * ao entrar e sempre que o número sobe (fora da própria tela de Sugestões).
+ */
+function useAvisoSugestoes(aguardando: number) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const naTela = pathname.startsWith('/plataforma/sugestoes')
+
+  useEffect(() => {
+    let avisadas = 0
+    try { avisadas = Number(sessionStorage.getItem(CHAVE_SUGESTOES_AVISADAS)) || 0 } catch { /* sem storage */ }
+    const guardar = (n: number) => { try { sessionStorage.setItem(CHAVE_SUGESTOES_AVISADAS, String(n)) } catch { /* sem storage */ } }
+    // Na própria tela já está vendo; se o número caiu, o próximo aviso conta dali
+    if (naTela || aguardando < avisadas) { guardar(aguardando); return }
+    if (aguardando === 0 || aguardando === avisadas) return
+    guardar(aguardando)
+    toast(
+      (t) => (
+        <span className="text-sm">
+          {aguardando === 1 ? '1 sugestão aguardando você' : `${aguardando} sugestões aguardando você`}
+          {' '}(novas ou com mensagem do cliente).{' '}
+          <button
+            type="button"
+            className="font-semibold text-primary underline-offset-2 hover:underline"
+            onClick={() => {
+              toast.dismiss(t.id)
+              navigate('/plataforma/sugestoes')
+            }}
+          >
+            Ver sugestões
+          </button>
+        </span>
+      ),
+      { id: 'plataforma-sugestoes', duration: 10000 },
+    )
+  }, [aguardando, naTela, navigate])
 }

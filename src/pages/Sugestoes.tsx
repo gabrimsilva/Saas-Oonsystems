@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Lightbulb, MessageSquareReply, Plus } from 'lucide-react'
+import { Lightbulb, MessageSquareReply, Plus, RotateCcw, Send } from 'lucide-react'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { CabecalhoPagina, EstadoVazio, TabelaCarregando } from '@/components/ui/feedback'
 import {
@@ -22,6 +23,7 @@ import {
   FiltrosSugestoes,
   ListaSugestoes,
   statusDoFiltro,
+  useConversaSugestao,
   type ValoresFiltro,
 } from '@/components/sugestoes/comum'
 import ModalNovaSugestao from '@/components/sugestoes/ModalNovaSugestao'
@@ -118,19 +120,107 @@ export default function Sugestoes() {
       <Dialog open={!!aberta} onOpenChange={(v) => !v && setAberta(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           {aberta && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="pr-6">
-                  <span className="mr-2 text-muted-foreground tabular-nums">#{aberta.numero}</span>
-                  {aberta.titulo}
-                </DialogTitle>
-                <DialogDescription className="sr-only">Detalhes da sugestão</DialogDescription>
-              </DialogHeader>
-              <DetalheSugestao sugestao={aberta} />
-            </>
+            <DetalheDoCliente
+              key={aberta.id}
+              sugestao={aberta}
+              onAtualizada={async () => {
+                const lista = await sugestaoService.listarDoCliente().catch(() => null)
+                if (!lista) return
+                setSugestoes(lista)
+                informarRespostasSugestoes(lista.filter((x) => x.resposta_nao_lida).length)
+                const atual = lista.find((x) => x.id === aberta.id)
+                if (atual) setAberta(atual)
+              }}
+            />
           )}
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/** Detalhe com a conversa; o cliente responde ou reabre (com justificativa) */
+function DetalheDoCliente({ sugestao, onAtualizada }: { sugestao: Sugestao; onAtualizada: () => Promise<void> }) {
+  const { mensagens, recarregar } = useConversaSugestao(sugestao.id)
+  const [modo, setModo] = useState<'responder' | 'reabrir'>('responder')
+  const [texto, setTexto] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [tentou, setTentou] = useState(false)
+
+  const podeReabrir = sugestao.status === 'concluido' || sugestao.status === 'cancelado'
+  const reabrindo = modo === 'reabrir'
+  const curto = reabrindo ? texto.trim().length < 10 : texto.trim().length === 0
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (enviando) return
+    setTentou(true)
+    if (curto) {
+      toast.error(reabrindo ? 'Para reabrir, escreva a justificativa (pelo menos 10 caracteres)' : 'Escreva a mensagem')
+      return
+    }
+    setEnviando(true)
+    try {
+      if (reabrindo) await sugestaoService.reabrir(sugestao.id, texto)
+      else await sugestaoService.responderComoCliente(sugestao.id, texto)
+      toast.success(reabrindo ? `Sugestão #${sugestao.numero} reaberta. A OonSystems foi avisada.` : 'Resposta enviada. A OonSystems foi avisada.')
+      setTexto('')
+      setTentou(false)
+      setModo('responder')
+      await Promise.all([recarregar(), onAtualizada()])
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao enviar')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="pr-6">
+          <span className="mr-2 text-muted-foreground tabular-nums">#{sugestao.numero}</span>
+          {sugestao.titulo}
+        </DialogTitle>
+        <DialogDescription className="sr-only">Detalhes e conversa da sugestão</DialogDescription>
+      </DialogHeader>
+      <DetalheSugestao sugestao={sugestao} mensagens={mensagens} lado="cliente" />
+
+      <form onSubmit={enviar} className="space-y-2 border-t border-border pt-4">
+        <label className="block">
+          <span className={`mb-1.5 block text-sm font-medium ${reabrindo ? 'text-warning-foreground' : 'text-foreground'}`}>
+            {reabrindo ? 'Justificativa da reabertura (obrigatória)' : 'Responder à OonSystems'}
+          </span>
+          <Textarea
+            value={texto}
+            maxLength={5000}
+            rows={3}
+            autoFocus={reabrindo}
+            placeholder={reabrindo ? 'Explique por que a sugestão precisa ser reaberta.' : 'Escreva sua mensagem…'}
+            onChange={(e) => setTexto(e.target.value)}
+            aria-invalid={tentou && curto}
+          />
+          {reabrindo && (
+            <span className={`mt-1 block text-xs ${tentou && curto ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+              Mínimo de 10 caracteres. A sugestão volta para "Aberto".
+            </span>
+          )}
+        </label>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {podeReabrir && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => { setModo(reabrindo ? 'responder' : 'reabrir'); setTentou(false) }}
+            >
+              {reabrindo ? 'Voltar a responder' : <><RotateCcw /> Reabrir sugestão</>}
+            </Button>
+          )}
+          <Button type="submit" disabled={enviando}>
+            {reabrindo ? <><RotateCcw /> {enviando ? 'Reabrindo…' : 'Reabrir'}</> : <><Send /> {enviando ? 'Enviando…' : 'Enviar resposta'}</>}
+          </Button>
+        </div>
+      </form>
+    </>
   )
 }

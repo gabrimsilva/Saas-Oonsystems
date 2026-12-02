@@ -5,7 +5,7 @@ import { contarPorStatus, statusDoFiltro } from '@/components/sugestoes/comum'
 const base: Sugestao = {
   id: '1', numero: 1, tenant_id: 't1', estabelecimento_id: null, autor_id: null, autor_nome: 'Ana',
   titulo: 'Filtro no PDV', descricao: 'Quero filtrar', categoria: 'melhoria', urgencia: 'media', status: 'aberto',
-  anexos: [], devolutiva: null, devolutiva_em: null, justificativa_cancelamento: null, resposta_nao_lida: false,
+  anexos: [], devolutiva: null, devolutiva_em: null, justificativa_cancelamento: null, resposta_nao_lida: false, mensagem_cliente_nao_lida: false,
   status_em: '2026-12-01T12:00:00Z', criado_em: '2026-12-01T12:00:00Z', atualizado_em: '2026-12-01T12:00:00Z',
 }
 const s = (p: Partial<Sugestao>): Sugestao => ({ ...base, ...p })

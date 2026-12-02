@@ -34,9 +34,25 @@ export interface Sugestao {
   justificativa_cancelamento: string | null
   /** A OonSystems respondeu e ninguém do cliente abriu ainda */
   resposta_nao_lida: boolean
+  /** O cliente respondeu ou reabriu e a plataforma ainda não abriu */
+  mensagem_cliente_nao_lida: boolean
   status_em: string
   criado_em: string
   atualizado_em: string
+}
+
+export type TipoMensagemSugestao = 'mensagem' | 'status' | 'cancelamento' | 'reabertura'
+
+/** Item da conversa (mensagens e mudanças de status, em ordem) */
+export interface MensagemSugestao {
+  id: string
+  sugestao_id: string
+  origem: 'cliente' | 'plataforma'
+  tipo: TipoMensagemSugestao
+  /** Em "status", o novo status */
+  texto: string
+  autor_nome: string | null
+  criado_em: string
 }
 
 export interface NovaSugestao {
@@ -208,12 +224,12 @@ export const sugestaoService = {
     return (data ?? []) as Sugestao[]
   },
 
-  /** Quantas aguardam a plataforma (status "aberto") */
+  /** Quantas aguardam a plataforma: novas (status "aberto") ou com mensagem do cliente */
   async contarAbertas(): Promise<number> {
     const { count, error } = await supabase
       .from('sugestoes')
       .select('id', { count: 'exact', head: true })
-      .eq('status', 'aberto')
+      .or('status.eq.aberto,mensagem_cliente_nao_lida.eq.true')
     if (error) throw new Error(error.message)
     return count ?? 0
   },
@@ -228,6 +244,37 @@ export const sugestaoService = {
       .eq('resposta_nao_lida', true)
     if (error) throw new Error(error.message)
     return count ?? 0
+  },
+
+  /** Conversa da sugestão (mais antigas primeiro) */
+  async listarMensagens(sugestaoId: string): Promise<MensagemSugestao[]> {
+    const { data, error } = await supabase
+      .from('sugestoes_mensagens')
+      .select('id, sugestao_id, origem, tipo, texto, autor_nome, criado_em')
+      .eq('sugestao_id', sugestaoId)
+      .order('criado_em', { ascending: true })
+    if (error) throw new Error(`Erro ao carregar a conversa: ${error.message}`)
+    return (data ?? []) as MensagemSugestao[]
+  },
+
+  /** Cliente: responde na conversa (a plataforma é avisada) */
+  async responderComoCliente(id: string, texto: string): Promise<void> {
+    if (!texto.trim()) throw new Error('Escreva a mensagem')
+    const { error } = await supabase.rpc('cliente_responder_sugestao', { p_id: id, p_texto: texto })
+    if (error) throw new Error(error.message)
+  },
+
+  /** Cliente: reabre uma concluída/cancelada. Justificativa obrigatória. */
+  async reabrir(id: string, justificativa: string): Promise<void> {
+    if (justificativa.trim().length < 10) throw new Error('Para reabrir, escreva a justificativa (pelo menos 10 caracteres)')
+    const { error } = await supabase.rpc('cliente_reabrir_sugestao', { p_id: id, p_justificativa: justificativa })
+    if (error) throw new Error(error.message)
+  },
+
+  /** Plataforma: abriu a sugestão, a mensagem do cliente deixa de ser novidade */
+  async marcarLidaPlataforma(id: string): Promise<void> {
+    const { error } = await supabase.rpc('plataforma_marcar_sugestao_lida', { p_id: id })
+    if (error) throw new Error(error.message)
   },
 
   /** Cliente: abriu a sugestão, a resposta deixa de ser novidade */

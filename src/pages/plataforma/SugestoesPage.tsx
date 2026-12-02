@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
-import { AlertTriangle, CircleDot, Clock3, Lightbulb } from 'lucide-react'
+import { AlertTriangle, CircleDot, Clock3, Lightbulb, MessageSquareReply } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { EstadoVazio, TabelaCarregando } from '@/components/ui/feedback'
 import {
@@ -16,6 +16,7 @@ import {
   FiltrosSugestoes,
   ListaSugestoes,
   statusDoFiltro,
+  useConversaSugestao,
   type ValoresFiltro,
 } from '@/components/sugestoes/comum'
 import {
@@ -49,6 +50,14 @@ export default function SugestoesPage() {
 
   useEffect(() => { carregar() }, [carregar])
 
+  // Abrir marca a mensagem do cliente como lida (o selo e o número somem)
+  const abrir = (s: Sugestao) => {
+    setAberta(s)
+    if (!s.mensagem_cliente_nao_lida) return
+    setSugestoes((atual) => (atual ?? []).map((x) => (x.id === s.id ? { ...x, mensagem_cliente_nao_lida: false } : x)))
+    sugestaoService.marcarLidaPlataforma(s.id).then(() => recarregarSugestoes()).catch(() => { /* volta na próxima carga */ })
+  }
+
   const nomes = useMemo(() => new Map(clientes.map((c) => [c.id, nomeDoCliente(c)])), [clientes])
   const nomeCliente = useCallback((id: string) => nomes.get(id) ?? 'Cliente removido', [nomes])
 
@@ -71,6 +80,7 @@ export default function SugestoesPage() {
   const todas = sugestoes ?? []
   const novas = todas.filter((s) => s.status === 'aberto').length
   const pendentes = todas.filter((s) => s.status === 'pendente').length
+  const mensagensCliente = todas.filter((s) => s.mensagem_cliente_nao_lida).length
   const urgentes = todas.filter((s) => (s.status === 'aberto' || s.status === 'pendente') && (s.urgencia === 'urgente' || s.urgencia === 'alta')).length
 
   return (
@@ -82,9 +92,11 @@ export default function SugestoesPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <CartaoIndicador titulo="Novas (aberto)" valor={novas} detalhe="aguardando a primeira análise"
           icone={<CircleDot className="h-5 w-5" />} cor={novas ? 'text-info' : 'text-foreground'} />
+        <CartaoIndicador titulo="Mensagens do cliente" valor={mensagensCliente} detalhe="respostas ou reaberturas não lidas"
+          icone={<MessageSquareReply className="h-5 w-5" />} cor={mensagensCliente ? 'text-destructive' : 'text-foreground'} />
         <CartaoIndicador titulo="Pendentes" valor={pendentes} detalhe="em análise ou aguardando"
           icone={<Clock3 className="h-5 w-5" />} />
         <CartaoIndicador titulo="Alta urgência em aberto" valor={urgentes} detalhe="urgência alta ou urgente"
@@ -102,7 +114,7 @@ export default function SugestoesPage() {
             className="py-12"
           />
         ) : (
-          <ListaSugestoes sugestoes={visiveis} onAbrir={setAberta} nomeCliente={nomeCliente} />
+          <ListaSugestoes sugestoes={visiveis} onAbrir={abrir} nomeCliente={nomeCliente} />
         )}
       </section>
 
@@ -132,7 +144,8 @@ function ModalResponder({
   onSalvo: () => void
 }) {
   const [status, setStatus] = useState<StatusSugestao>(sugestao.status === 'aberto' ? 'pendente' : sugestao.status)
-  const [devolutiva, setDevolutiva] = useState(sugestao.devolutiva ?? '')
+  const [devolutiva, setDevolutiva] = useState('')
+  const { mensagens } = useConversaSugestao(sugestao.id)
   const [justificativa, setJustificativa] = useState(sugestao.justificativa_cancelamento ?? '')
   const [salvando, setSalvando] = useState(false)
   const [tentou, setTentou] = useState(false)
@@ -173,7 +186,7 @@ function ModalResponder({
         </>
       }
     >
-      <DetalheSugestao sugestao={sugestao} nomeCliente={nomeCliente} />
+      <DetalheSugestao sugestao={sugestao} nomeCliente={nomeCliente} mensagens={mensagens} lado="plataforma" />
 
       <form id="form-responder-sugestao" onSubmit={salvar} className="space-y-4 border-t border-border pt-4">
         <fieldset>
@@ -204,7 +217,7 @@ function ModalResponder({
 
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-foreground">
-            Devolutiva para o cliente <span className="font-normal text-muted-foreground">(o cliente vê este texto)</span>
+            Nova mensagem para o cliente <span className="font-normal text-muted-foreground">(opcional; entra na conversa e o cliente é avisado)</span>
           </span>
           <Textarea
             value={devolutiva}

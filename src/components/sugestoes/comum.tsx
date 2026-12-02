@@ -3,7 +3,7 @@
  * selos (status, urgência), filtros, lista e o detalhe de uma sugestão.
  */
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   AlertTriangle,
@@ -13,6 +13,8 @@ import {
   Clock3,
   FileText,
   MessageSquareReply,
+  MessagesSquare,
+  RotateCcw,
   Paperclip,
   Search,
   X,
@@ -29,6 +31,7 @@ import {
   sugestaoService,
   type AnexoSugestao,
   type CategoriaSugestao,
+  type MensagemSugestao,
   type OrdemSugestoes,
   type StatusSugestao,
   type Sugestao,
@@ -246,9 +249,9 @@ export function ListaSugestoes({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-xs tabular-nums text-muted-foreground">#{s.numero}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-foreground">{s.titulo}</span>
-              {doCliente && s.resposta_nao_lida && (
+              {(doCliente ? s.resposta_nao_lida : s.mensagem_cliente_nao_lida) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-semibold text-white">
-                  <MessageSquareReply className="size-3" aria-hidden="true" /> Nova resposta
+                  <MessageSquareReply className="size-3" aria-hidden="true" /> {doCliente ? 'Nova resposta' : 'Nova mensagem do cliente'}
                 </span>
               )}
               <SeloStatus status={s.status} />
@@ -313,7 +316,17 @@ function LinkAnexo({ anexo }: { anexo: AnexoSugestao }) {
   )
 }
 
-export function DetalheSugestao({ sugestao, nomeCliente }: { sugestao: Sugestao; nomeCliente?: string }) {
+export function DetalheSugestao({
+  sugestao,
+  nomeCliente,
+  mensagens,
+  lado,
+}: {
+  sugestao: Sugestao
+  nomeCliente?: string
+  mensagens: MensagemSugestao[] | null
+  lado: 'cliente' | 'plataforma'
+}) {
   const s = sugestao
   return (
     <div className="space-y-4 text-sm">
@@ -346,27 +359,108 @@ export function DetalheSugestao({ sugestao, nomeCliente }: { sugestao: Sugestao;
         </div>
       )}
 
-      {s.status === 'cancelado' && s.justificativa_cancelamento && (
-        <div className="rounded-lg border border-destructive/25 bg-destructive/5 p-3">
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-destructive">
-            <XCircle className="size-3.5" aria-hidden="true" /> Motivo do cancelamento
-          </p>
-          <p className="whitespace-pre-wrap break-words text-foreground">{s.justificativa_cancelamento}</p>
-        </div>
-      )}
-
-      <div className={cn('rounded-lg border p-3', s.devolutiva ? 'border-primary/25 bg-primary/5' : 'border-dashed border-border')}>
-        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-          <MessageSquareReply className="size-3.5" aria-hidden="true" /> Devolutiva da OonSystems
-          {s.devolutiva_em && <span className="font-normal normal-case tracking-normal text-muted-foreground">· {formatarDataHora(s.devolutiva_em)}</span>}
-        </p>
-        {s.devolutiva ? (
-          <p className="whitespace-pre-wrap break-words text-foreground">{s.devolutiva}</p>
-        ) : (
-          <p className="text-muted-foreground">Ainda sem resposta.</p>
-        )}
-      </div>
+      <ConversaSugestao sugestao={s} mensagens={mensagens} lado={lado} />
     </div>
+  )
+}
+
+/** Carrega a conversa de uma sugestão; `recarregar` depois de responder */
+export function useConversaSugestao(sugestaoId: string | null) {
+  const [mensagens, setMensagens] = useState<MensagemSugestao[] | null>(null)
+  const recarregar = useCallback(async () => {
+    if (!sugestaoId) return
+    try {
+      setMensagens(await sugestaoService.listarMensagens(sugestaoId))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Erro ao carregar a conversa', { id: 'conversa-sugestao' })
+      setMensagens([])
+    }
+  }, [sugestaoId])
+  useEffect(() => {
+    setMensagens(null)
+    recarregar()
+  }, [recarregar])
+  return { mensagens, recarregar }
+}
+
+function ConversaSugestao({
+  sugestao,
+  mensagens,
+  lado,
+}: {
+  sugestao: Sugestao
+  mensagens: MensagemSugestao[] | null
+  /** Quem está vendo: as próprias mensagens ficam à direita */
+  lado: 'cliente' | 'plataforma'
+}) {
+  // Sugestões antigas sem histórico: mostra a devolutiva guardada na sugestão
+  const lista: MensagemSugestao[] =
+    mensagens && mensagens.length === 0 && sugestao.devolutiva
+      ? [{ id: 'devolutiva', sugestao_id: sugestao.id, origem: 'plataforma', tipo: 'mensagem', texto: sugestao.devolutiva, autor_nome: null, criado_em: sugestao.devolutiva_em ?? sugestao.atualizado_em }]
+      : mensagens ?? []
+
+  return (
+    <section aria-label="Conversa" className="rounded-lg border border-border bg-muted/30 p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+        <MessagesSquare className="size-3.5" aria-hidden="true" /> Conversa com a OonSystems
+      </p>
+      {!mensagens ? (
+        <p className="text-muted-foreground">Carregando…</p>
+      ) : lista.length === 0 ? (
+        <p className="text-muted-foreground">Ainda sem resposta.</p>
+      ) : (
+        <ol className="space-y-2.5">
+          {lista.map((m) => <ItemConversa key={m.id} m={m} meu={m.origem === lado} />)}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function ItemConversa({ m, meu }: { m: MensagemSugestao; meu: boolean }) {
+  const quem = m.origem === 'plataforma' ? 'OonSystems' : m.autor_nome || 'Cliente'
+  const quando = formatarDataHora(m.criado_em)
+
+  if (m.tipo === 'status') {
+    const status = m.texto as StatusSugestao
+    return (
+      <li className="flex flex-wrap items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+        <span>{quem} mudou o status para</span>
+        {ROTULO_STATUS_SUGESTAO[status] ? <SeloStatus status={status} /> : <span>{m.texto}</span>}
+        <span>· {quando}</span>
+      </li>
+    )
+  }
+
+  if (m.tipo === 'cancelamento' || m.tipo === 'reabertura') {
+    const cancel = m.tipo === 'cancelamento'
+    return (
+      <li className={cn('rounded-lg border p-2.5', cancel ? 'border-destructive/25 bg-destructive/5' : 'border-warning/35 bg-warning/10')}>
+        <p className={cn('mb-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold', cancel ? 'text-destructive' : 'text-warning-foreground')}>
+          {cancel ? <XCircle className="size-3.5" aria-hidden="true" /> : <RotateCcw className="size-3.5" aria-hidden="true" />}
+          {cancel ? `Cancelada por ${quem}` : `Reaberta por ${quem}`}
+          <span className="font-normal text-muted-foreground">· {quando}</span>
+        </p>
+        <p className="whitespace-pre-wrap break-words text-foreground">{m.texto}</p>
+      </li>
+    )
+  }
+
+  return (
+    <li className={cn('flex', meu ? 'justify-end' : 'justify-start')}>
+      <div
+        className={cn(
+          'max-w-[85%] rounded-lg border px-3 py-2',
+          m.origem === 'plataforma' ? 'border-primary/25 bg-primary/5' : 'border-border bg-card',
+        )}
+      >
+        <p className="mb-0.5 text-xs">
+          <span className={cn('font-semibold', m.origem === 'plataforma' ? 'text-primary' : 'text-foreground')}>{quem}</span>
+          <span className="text-muted-foreground"> · {quando}</span>
+        </p>
+        <p className="whitespace-pre-wrap break-words text-foreground">{m.texto}</p>
+      </div>
+    </li>
   )
 }
 
