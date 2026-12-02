@@ -22,6 +22,7 @@ export type CodigoModulo =
   | 'usuarios'
   | 'funcionarios'
   | 'estabelecimentos'
+  | 'pizzaria'
 
 export interface Modulo {
   codigo: string
@@ -67,6 +68,7 @@ const PERMISSOES_DO_MODULO: Record<CodigoModulo, Array<keyof Permissoes>> = {
   usuarios: ['podeAcessarUsuarios'],
   funcionarios: ['podeAcessarFuncionarios'],
   estabelecimentos: ['podeAcessarEstabelecimentos'],
+  pizzaria: ['podeAcessarPizzaria'],
 }
 
 /**

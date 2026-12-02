@@ -5,6 +5,11 @@
  */
 
 import {
+  CircleDashed,
+  Pizza,
+  Ruler,
+  Sparkles,
+  Settings2,
   BadgeCheck,
   Bell,
   Building2,
@@ -89,6 +94,19 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         titulo: 'Estoque',
         icone: Warehouse,
         submenu: [{ id: 'historico-movimentacoes', titulo: 'Movimentações', icone: History }],
+      },
+      {
+        id: 'pizzaria',
+        titulo: 'Pizzaria',
+        icone: Pizza,
+        apenasGrupo: true,
+        submenu: [
+          { id: 'pizzaria-tamanhos', titulo: 'Tamanhos', icone: Ruler },
+          { id: 'pizzaria-sabores', titulo: 'Sabores', icone: Pizza },
+          { id: 'pizzaria-bordas', titulo: 'Bordas', icone: CircleDashed },
+          { id: 'pizzaria-adicionais', titulo: 'Adicionais', icone: Sparkles },
+          { id: 'pizzaria-configuracoes', titulo: 'Configurações', icone: Settings2 },
+        ],
       },
     ],
   },

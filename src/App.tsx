@@ -57,6 +57,10 @@ const Usuarios = lazyComRecarga(() => import("@/pages/Usuarios"))
 const Auditoria = lazyComRecarga(() => import("@/pages/Auditoria"))
 const MeuPlano = lazyComRecarga(() => import("@/pages/MeuPlano"))
 const Sugestoes = lazyComRecarga(() => import("@/pages/Sugestoes"))
+const PizzariaTamanhos = lazyComRecarga(() => import("@/features/pizzaria/telas/TamanhosPage"))
+const PizzariaSabores = lazyComRecarga(() => import("@/features/pizzaria/telas/SaboresPage"))
+const PizzariaComplementos = lazyComRecarga(() => import("@/features/pizzaria/telas/ComplementosPage"))
+const PizzariaConfiguracoes = lazyComRecarga(() => import("@/features/pizzaria/telas/ConfiguracoesPizzariaPage"))
 const PlataformaLayout = lazyComRecarga(() => import("@/pages/plataforma/PlataformaLayout"))
 // Vitrine do design system: só existe em desenvolvimento
 const VitrineUI = import.meta.env.DEV ? lazyComRecarga(() => import("@/pages/dev/VitrineUI")) : null
@@ -341,6 +345,13 @@ function AdminSystem() {
           <Route path="/auditoria" element={<Auditoria />} />
           <Route path="/meu-plano" element={<MeuPlano />} />
           <Route path="/sugestoes" element={<Sugestoes />} />
+
+          {/* Pizzaria (módulo opcional) */}
+          <Route path="/pizzaria-tamanhos" element={<PizzariaTamanhos />} />
+          <Route path="/pizzaria-sabores" element={<PizzariaSabores />} />
+          <Route path="/pizzaria-bordas" element={<PizzariaComplementos tipo="borda" />} />
+          <Route path="/pizzaria-adicionais" element={<PizzariaComplementos tipo="adicional" />} />
+          <Route path="/pizzaria-configuracoes" element={<PizzariaConfiguracoes />} />
 
           {/* Rota padrão */}
           <Route path="*" element={<Navigate to="/sistema/dashboard" replace />} />

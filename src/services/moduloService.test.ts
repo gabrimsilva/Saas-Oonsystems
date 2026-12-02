@@ -64,6 +64,7 @@ const TUDO: Permissoes = {
   podeAcessarEstabelecimentos: true,
   podeAcessarConfiguracoes: true,
   podeAcessarMetricas: true,
+  podeAcessarPizzaria: true,
 }
 
 const TODOS_MODULOS = [
@@ -76,6 +77,7 @@ const TODOS_MODULOS = [
   'usuarios',
   'funcionarios',
   'estabelecimentos',
+  'pizzaria',
 ]
 
 /** Permissões esperadas com todos os módulos: tudo, menos os recursos desativados */
@@ -118,6 +120,15 @@ describe('aplicarModulos', () => {
     expect(semServico('produto').podeAcessarProdutos).toBe(false)
     expect(semServico('produto').podeAcessarCategorias).toBe(false)
     expect(semServico('produto').podeAcessarFuncionarios).toBe(true)
+  })
+
+  it('Pizzaria só aparece com o módulo ligado', () => {
+    expect(aplicarModulos(TUDO, TODOS_MODULOS).podeAcessarPizzaria).toBe(true)
+    const sem = aplicarModulos(TUDO, TODOS_MODULOS.filter((m) => m !== 'pizzaria'))
+    expect(sem.podeAcessarPizzaria).toBe(false)
+    expect(sem.podeAcessarProdutos).toBe(true)
+    // Clientes atuais (sem o módulo) seguem iguais
+    expect(aplicarModulos(TUDO, ['pdv', 'produto']).podeAcessarPizzaria).toBe(false)
   })
 
   it('o serviço no plano não libera tela que o perfil não permite', () => {

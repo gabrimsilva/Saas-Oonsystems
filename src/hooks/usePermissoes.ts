@@ -36,6 +36,8 @@ export interface Permissoes {
   podeAcessarEstabelecimentos: boolean
   podeAcessarConfiguracoes: boolean
   podeAcessarMetricas: boolean
+  /** Cadastros da Pizzaria (só administradores, com o módulo ligado) */
+  podeAcessarPizzaria: boolean
 }
 
 /**
@@ -61,6 +63,7 @@ const getPermissoesPorFuncao = (funcao: Funcao): Permissoes => {
     podeAcessarEstabelecimentos: false,
     podeAcessarConfiguracoes: false,
     podeAcessarMetricas: false,
+    podeAcessarPizzaria: false,
   }
 
   switch (funcao) {
@@ -119,6 +122,7 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarEstabelecimentos: false,
     podeAcessarConfiguracoes: false,
     podeAcessarMetricas: true,
+    podeAcessarPizzaria: false,
   }
 
   if (perfil === 'operador') {
@@ -134,6 +138,8 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarEstabelecimentos: perfil === 'administrador_geral',
     podeAcessarConfiguracoes: true,
     podeAcessarMetricas: true,
+    // Cadastros da Pizzaria (o módulo do cliente ainda é aplicado por cima)
+    podeAcessarPizzaria: true,
   }
 }
 
@@ -250,6 +256,7 @@ export function usePermissoes() {
             podeAcessarEstabelecimentos: false,
             podeAcessarConfiguracoes: true,
             podeAcessarMetricas: true,
+            podeAcessarPizzaria: false,
           })
           return
         }
@@ -384,6 +391,10 @@ export function usePermissoes() {
     if (pagina === 'meu-plano') {
       return perfil === 'administrador_geral'
     }
+    // Pizzaria: cadastros só para administradores, com o módulo ligado
+    if (pagina.startsWith('pizzaria-')) {
+      return permissoes.podeAcessarPizzaria
+    }
     // Caixa de sugestões: qualquer usuário do cliente
     if (pagina === 'sugestoes') {
       return perfil !== null
@@ -408,6 +419,7 @@ export function usePermissoes() {
     permissoes.podeAcessarEstabelecimentos,
     permissoes.podeAcessarConfiguracoes,
     permissoes.podeAcessarMetricas,
+    permissoes.podeAcessarPizzaria,
     perfil,
   ])
 
