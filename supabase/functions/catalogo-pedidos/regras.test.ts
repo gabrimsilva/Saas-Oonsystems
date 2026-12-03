@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from 'jsr:@std/assert@1'
-import { conferirTroco, ErroCliente, formasAceitas, formatarTelefone, precoCatalogo, resolverAtendimento, validarEntradaCriar, type ConfigDelivery } from './regras.ts'
+import { conferirEstoque, conferirTroco, ErroCliente, formasAceitas, formatarTelefone, precoCatalogo, resolverAtendimento, validarEntradaCriar, type ConfigDelivery } from './regras.ts'
 
 const ESTAB = '11111111-1111-4111-8111-111111111111'
 const PROD = '22222222-2222-4222-8222-222222222222'
@@ -250,4 +250,18 @@ Deno.test('complementos: recusa formato inválido (preço e regras são do banco
   assertThrows(() => validarEntradaCriar(item({ escolhas: [{ opcao_id: OP1, quantidade: 0 }] })), ErroCliente, 'Complementos inválidos')
   assertThrows(() => validarEntradaCriar(item({ escolhas: [], observacao: 'a'.repeat(201) })), ErroCliente, '200 caracteres')
   assertThrows(() => validarEntradaCriar({ ...base(), itens: [{ produto_id: PROD, quantidade: 1, pizza: { tamanho_id: OP1, sabores: [OP2] }, complementos: { escolhas: [] } }] }), ErroCliente, 'Item inválido')
+})
+
+Deno.test('estoque: soma linhas do mesmo saldo (complementos diferentes e produtos de combo)', () => {
+
+  conferirEstoque([
+    { chave: 'p:x', rotulo: 'X-Burger', quantidade: 2, disponivel: 5 },
+    { chave: 'p:x', rotulo: 'X-Burger', quantidade: 3, disponivel: 5 },
+    { chave: 'p:sem', rotulo: 'Água', quantidade: 99, disponivel: null },
+  ])
+  assertThrows(() => conferirEstoque([
+    { chave: 'p:coca', rotulo: 'Coca 2L', quantidade: 1, disponivel: 1 },
+    { chave: 'p:coca', rotulo: 'Coca 2L', quantidade: 1, disponivel: 1 },
+  ]), ErroCliente, 'Disponível: 1')
+  assertThrows(() => conferirEstoque([{ chave: 'v:a', rotulo: 'Camisa (P)', quantidade: 1, disponivel: -2 }]), ErroCliente, 'esgotado')
 })

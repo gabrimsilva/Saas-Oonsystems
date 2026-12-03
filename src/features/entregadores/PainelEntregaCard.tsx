@@ -6,10 +6,11 @@
 
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { MapPin, MessageCircle, Navigation, Timer } from 'lucide-react'
+import { MapPin, MessageCircle, Navigation, Printer, Timer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PedidoSupabase } from '@/types/supabase'
 import { useKanbanFood } from './kanbanFood'
+import { htmlViaEntrega, imprimirViaEntrega, type PedidoViaEntrega } from './viaEntrega'
 import { linkWhatsAppEntregador, linksNavegacao, mensagemEntregador, tempoDecorrido, type PedidoParaEntrega } from './mensagem'
 
 export default function PainelEntregaCard({ pedido }: { pedido: PedidoSupabase }) {
@@ -96,6 +97,15 @@ export default function PainelEntregaCard({ pedido }: { pedido: PedidoSupabase }
         ) : (
           <span className="text-xs text-warning-foreground">Endereço incompleto para mapas</span>
         )}
+        <button
+          type="button"
+          onClick={() => imprimirViaEntrega(htmlViaEntrega(pedido as unknown as PedidoViaEntrega, food.nomeLoja, entregador?.nome))
+            .catch((e) => toast.error(e instanceof Error ? e.message : 'Não foi possível imprimir'))}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-accent"
+          title="Imprimir a via do entregador (endereço, valor a cobrar e itens)"
+        >
+          <Printer className="h-3.5 w-3.5" /> Via
+        </button>
         {emRota && entrega?.saiu_em && (
           <span className={cn('ml-auto inline-flex items-center gap-1 text-xs font-medium', 'text-muted-foreground')} title="Tempo desde a saída">
             <Timer className="h-3.5 w-3.5" /> {tempoDecorrido(entrega.saiu_em)}

@@ -401,3 +401,32 @@ export function conferirTroco(troco: { precisa: boolean; valor: number | null },
     throw new ErroCliente(`O valor para troco precisa ser maior ou igual ao total (R$ ${total.toFixed(2).replace('.', ',')}).`)
   }
 }
+
+/** Um pedaço do pedido que consome estoque (item comum ou produto de dentro de um combo) */
+export interface DemandaEstoque {
+  /** Mesma chave = mesmo saldo (variante ou produto) */
+  chave: string
+  rotulo: string
+  quantidade: number
+  /** Saldo livre (estoque menos reservas); null = não controla estoque */
+  disponivel: number | null
+}
+
+/**
+ * Soma o que o pedido inteiro pede de cada saldo antes de conferir: linhas do
+ * mesmo produto com complementos diferentes e produtos dentro de combos contam juntos.
+ */
+export function conferirEstoque(demandas: DemandaEstoque[]): void {
+  const total = new Map<string, DemandaEstoque>()
+  for (const d of demandas) {
+    if (d.disponivel === null) continue
+    const atual = total.get(d.chave)
+    total.set(d.chave, atual ? { ...atual, quantidade: atual.quantidade + d.quantidade } : { ...d })
+  }
+  for (const d of total.values()) {
+    const livre = Math.max(d.disponivel ?? 0, 0)
+    if (d.quantidade > livre) {
+      throw new ErroCliente(livre > 0 ? `Estoque insuficiente para "${d.rotulo}". Disponível: ${livre}.` : `"${d.rotulo}" está esgotado.`, 409)
+    }
+  }
+}

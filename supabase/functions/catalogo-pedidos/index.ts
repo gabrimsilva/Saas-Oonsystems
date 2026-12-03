@@ -20,6 +20,8 @@ import {
   formasAceitas,
   formatarTelefone,
   conferirTroco,
+  conferirEstoque,
+  type DemandaEstoque,
   precoCatalogo,
   resolverAtendimento,
   UUID_RE,
@@ -195,12 +197,38 @@ async function criarPedido(req: Request, body: any) {
     if (!p || !p.ativo) throw new ErroCliente('Um dos produtos não está mais disponível. Atualize a página.')
   }
 
+  // Combos fechados: o banco confere a montagem e devolve o preço do combo
+  // e a lista dos produtos de dentro (que baixam e reservam estoque)
+  const combos = new Map<object, any>()
+  for (const item of entrada.itens) {
+    if (!item.combo) continue
+    const { data: calculado, error: errCombo } = await db.rpc('combo_precificar', {
+      p_estabelecimento_id: entrada.estabelecimentoId,
+      p_entrada: { ...item.combo, quantidade: item.quantidade },
+    })
+    if (errCombo) {
+      if (errCombo.code === 'P0001') throw new ErroCliente(errCombo.message, 409)
+      throw errCombo
+    }
+    combos.set(item, calculado)
+  }
+  const componentesIds = [...new Set([...combos.values()].flatMap((c) => (c.estoque ?? []).map((e: any) => String(e.produto_id))))]
+  const idsEstoque = [...new Set([...produtoIds, ...componentesIds])]
+  const faltamDados = componentesIds.filter((id) => !mapaProdutos.has(id))
+  const { data: componentes, error: errComp } = faltamDados.length
+    ? await db.from('produtos').select('id, nome, requires_stock').eq('estabelecimento_id', entrada.estabelecimentoId).in('id', faltamDados)
+    : { data: [], error: null }
+  if (errComp) throw errComp
+  const infoEstoque = new Map<string, { nome: string; requires_stock: boolean | null }>(
+    [...(produtos ?? []), ...(componentes ?? [])].map((p: any) => [p.id, { nome: p.nome, requires_stock: p.requires_stock }]),
+  )
+
   // Estoque e variantes (um stock_item por produto)
   const { data: stockItems, error: errStock } = await db
     .from('stock_items')
     .select('id, product_id, quantidade')
     .eq('estabelecimento_id', entrada.estabelecimentoId)
-    .in('product_id', produtoIds)
+    .in('product_id', idsEstoque)
     .order('criado_em', { ascending: true })
   if (errStock) throw errStock
   const stockPorProduto = new Map<string, { id: string; quantidade: number }>()
@@ -224,7 +252,7 @@ async function criarPedido(req: Request, body: any) {
   // Itens de pedidos em aberto (ainda não finalizados) seguram o estoque
   const { data: reservados, error: errReserva } = await db.rpc('catalogo_estoque_reservado', {
     p_estabelecimento_id: entrada.estabelecimentoId,
-    p_produto_ids: produtoIds,
+    p_produto_ids: idsEstoque,
   })
   if (errReserva) throw errReserva
   const reservadoPorProduto = new Map<string, number>()
@@ -237,20 +265,6 @@ async function criarPedido(req: Request, body: any) {
 
   // Pizzas: o banco confere a montagem e calcula o preço (pizza_precificar)
   const pizzas = new Map<object, any>()
-  // Combos fechados: o banco confere a montagem e devolve o preço do combo
-  const combos = new Map<object, any>()
-  for (const item of entrada.itens) {
-    if (!item.combo) continue
-    const { data: calculado, error: errCombo } = await db.rpc('combo_precificar', {
-      p_estabelecimento_id: entrada.estabelecimentoId,
-      p_entrada: { ...item.combo, quantidade: item.quantidade },
-    })
-    if (errCombo) {
-      if (errCombo.code === 'P0001') throw new ErroCliente(errCombo.message, 409)
-      throw errCombo
-    }
-    combos.set(item, calculado)
-  }
   for (const item of entrada.itens) {
     if (item.combo) continue
     const p = mapaProdutos.get(item.produto_id)!
@@ -298,11 +312,25 @@ async function criarPedido(req: Request, body: any) {
     }
   }
 
-  // Itens com preço do servidor
+  // Itens com preço do servidor (o estoque é conferido no fim, somado)
+  const demandas: DemandaEstoque[] = []
   let subtotal = 0
   const itensPedido = entrada.itens.map((item) => {
     const combo = combos.get(item)
     if (combo) {
+      // Produtos de dentro do combo contam no mesmo saldo dos avulsos
+      for (const e of combo.estoque ?? []) {
+        const id = String(e.produto_id)
+        const info = infoEstoque.get(id)
+        const stock = stockPorProduto.get(id)
+        if (!info || info.requires_stock === false || !stock) continue
+        demandas.push({
+          chave: `p:${id}`,
+          rotulo: info.nome,
+          quantidade: (Number(e.quantidade) || 1) * item.quantidade,
+          disponivel: stock.quantidade - (reservadoPorProduto.get(id) ?? 0),
+        })
+      }
       const unitario = centavos(Number(combo.preco_unitario))
       const totalItem = centavos(unitario * item.quantidade)
       subtotal = centavos(subtotal + totalItem)
@@ -349,21 +377,14 @@ async function criarPedido(req: Request, body: any) {
     }
 
     if (p.requires_stock !== false && stock) {
-      const disponivel = Math.max(
-        variante
+      demandas.push({
+        chave: variante ? `v:${variante.id}` : `p:${p.id}`,
+        rotulo: variante ? `${p.nome} (${variante.nome || variante.label})` : p.nome,
+        quantidade: item.quantidade,
+        disponivel: variante
           ? (Number(variante.quantidade) || 0) - (reservadoPorVariante.get(variante.id) ?? 0)
           : stock.quantidade - (reservadoPorProduto.get(p.id) ?? 0),
-        0,
-      )
-      if (disponivel < item.quantidade) {
-        const rotulo = variante ? `${p.nome} (${variante.nome || variante.label})` : p.nome
-        throw new ErroCliente(
-          disponivel > 0
-            ? `Estoque insuficiente para "${rotulo}". Disponível: ${disponivel}.`
-            : `"${rotulo}" está esgotado.`,
-          409,
-        )
-      }
+      })
     }
 
     const base = centavos(precoCatalogo(p, entrada.tipoVenda))
@@ -399,6 +420,7 @@ async function criarPedido(req: Request, body: any) {
     }
   })
 
+  conferirEstoque(demandas)
   if (subtotal <= 0) throw new ErroCliente('Total do pedido inválido.')
   const pedidoMinimo = Number(cfg.atacado_pedido_minimo) || 0
   if (entrada.tipoVenda === 'atacado' && subtotal < pedidoMinimo) {
@@ -664,8 +686,17 @@ async function buscarPedido(db: SupabaseClient, pedidoId: string) {
     .eq('origem', 'catalogo')
     .maybeSingle()
   if (error) throw error
-  if (!data) throw new ErroCliente('Pedido não encontrado.', 404)
-  return data
+  if (data) return data
+  // Já arquivado (finalizado em dia anterior): o histórico guarda o id do pedido
+  const { data: arquivado, error: errArq } = await db
+    .from('historico_geral')
+    .select('pedido_uuid, pedido_id, codigo_pedido, cliente_nome, cliente_sobrenome, observacoes, tipo_venda, forma_pagamento, mercado_pago_status, status, cancelado, total, subtotal, taxa_entrega, previsao_entrega, criado_em, itens, entrega_domicilio, cliente_bairro, estabelecimento_id')
+    .eq('pedido_uuid', pedidoId)
+    .like('pedido_id', 'CAT-%')
+    .maybeSingle()
+  if (errArq) throw errArq
+  if (!arquivado) throw new ErroCliente('Pedido não encontrado.', 404)
+  return { ...arquivado, id: arquivado.pedido_uuid, arquivado: true, mercado_pago_preference_id: null }
 }
 
 async function confirmarPedido(body: any) {
@@ -677,7 +708,8 @@ async function confirmarPedido(body: any) {
   // Pedido criado sem cobrança online não tem pagamento para consultar
   const pagamentoOnline = pedido.mercado_pago_status !== null
   let checkoutUrl: string | null = null
-  if (pagamentoOnline) {
+  // Arquivado = finalizado: nada mais a consultar no Mercado Pago
+  if (pagamentoOnline && !pedido.arquivado) {
     const cred = await lerCredenciaisMercadoPago(db, pedido.estabelecimento_id)
     if (cred.accessToken) {
       const busca = await mp<{ results: any[] }>(

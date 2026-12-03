@@ -72,7 +72,7 @@ export default function PDV() {
     const [precificandoPizza, setPrecificandoPizza] = useState(false)
     // Complementos (módulo opcional): produtos com grupos abrem a escolha
     const { mapa: complementosPorProduto } = useComplementosVenda()
-    const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; index?: number; inicial?: EntradaComplementos; quantidade?: number } | null>(null)
+    const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; index?: number; inicial?: EntradaComplementos; quantidade?: number; variante?: { id: string; label: string } } | null>(null)
 
     // Estado para mensagens
     const [mensagemDialog, setMensagemDialog] = useState<{ titulo: string; descricao: string } | null>(null)
@@ -205,8 +205,20 @@ export default function PDV() {
             setMontandoCombo({ produto })
             return
         }
-        // Complementos (módulo opcional): produto com grupos abre a escolha (inclusive pelo leitor)
+        // Complementos (módulo opcional): produto com grupos abre a escolha (inclusive pelo leitor);
+        // com variantes, escolhe a variante antes (handleConfirmarVariante segue para os complementos)
         if (index === undefined && complementosPorProduto?.[produto.id]?.length) {
+            try {
+                const stockItem = await stockService.buscarPorProduto(produto.id)
+                const variantes = stockItem ? await stockService.buscarVariantes(stockItem.id) : []
+                if (variantes.length > 0) {
+                    setProdutoSelecionado(produto)
+                    setModalVarianteAberto(true)
+                    return
+                }
+            } catch (error) {
+                console.error('Erro ao verificar variantes:', error)
+            }
             setEscolhendo({ produto })
             return
         }
@@ -268,6 +280,12 @@ export default function PDV() {
     const handleConfirmarVariante = (variantId: string, variantLabel: string) => {
         console.log('🔍 [PDV.handleConfirmarVariante] Recebido:', { variantId, variantLabel })
         if (!produtoSelecionado) return
+        // Produto com complementos: depois da variante, abre a escolha dos complementos
+        if (complementosPorProduto?.[produtoSelecionado.id]?.length) {
+            setModalVarianteAberto(false)
+            setEscolhendo({ produto: produtoSelecionado, variante: { id: variantId, label: variantLabel } })
+            return
+        }
 
         // Adicionar produto com variante ao carrinho
         adicionarComPersonalizacao(
@@ -525,7 +543,8 @@ export default function PDV() {
                         if (!item?.complementos) return
                         if (!complementosPorProduto?.[item.produto.id]?.length) return toast.error('Este produto não tem mais complementos')
                         const { produto_id: _p, ...inicial } = item.complementos.entrada
-                        setEscolhendo({ produto: item.produto, index, inicial, quantidade: item.quantidade })
+                        setEscolhendo({ produto: item.produto, index, inicial, quantidade: item.quantidade,
+                            variante: item.variantId ? { id: item.variantId, label: item.variantLabel ?? '' } : undefined })
                     }}
                     onEditarPizza={(index) => {
                         const item = carrinho[index]
@@ -559,18 +578,18 @@ export default function PDV() {
             {/* Escolha de complementos (módulo Complementos) */}
             {escolhendo && (
                 <EscolherComplementosModal
-                    produto={{ id: escolhendo.produto.id, nome: escolhendo.produto.nome, preco: escolhendo.produto.precoPromocional || escolhendo.produto.preco, imagem: escolhendo.produto.imagem_path || null }}
+                    produto={{ id: escolhendo.produto.id, nome: escolhendo.variante ? `${escolhendo.produto.nome} - ${escolhendo.variante.label}` : escolhendo.produto.nome, preco: escolhendo.produto.precoPromocional || escolhendo.produto.preco, imagem: escolhendo.produto.imagem_path || null }}
                     grupos={complementosPorProduto?.[escolhendo.produto.id] ?? []}
                     inicial={escolhendo.inicial}
                     quantidadeInicial={escolhendo.quantidade}
                     rotuloConfirmar={escolhendo.index !== undefined ? 'Salvar alterações' : 'Adicionar'}
                     onFechar={() => setEscolhendo(null)}
                     onConfirmar={async (entrada, quantidade) => {
-                        const { produto, index } = escolhendo
+                        const { produto, index, variante } = escolhendo
                         try {
                             const anterior = index !== undefined ? carrinho[index]?.complementos : undefined
                             const bloco = await precificarComplementos(produto.id, entrada, quantidade, anterior?.uid)
-                            adicionarComComplementos(produto, bloco, quantidade, index)
+                            adicionarComComplementos(produto, bloco, quantidade, index, variante)
                             setEscolhendo(null)
                         } catch (e) {
                             toast.error(e instanceof Error ? e.message : 'Não foi possível conferir os complementos')

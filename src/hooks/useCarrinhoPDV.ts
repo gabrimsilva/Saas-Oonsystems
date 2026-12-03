@@ -367,12 +367,14 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
    * Produto com complementos (valor oficial do banco somado ao preço do PDV);
    * com index, troca o item editado
    */
-  const adicionarComComplementos = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, index?: number) => {
+  const adicionarComComplementos = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, index?: number, variante?: { id: string; label: string }) => {
     const unitario = Math.round(((produto.precoPromocional || produto.preco) + complementos.adicional_unitario) * 100) / 100
     const item: ItemCarrinhoPDV = {
       produto,
       quantidade,
       complementos,
+      variantId: variante?.id,
+      variantLabel: variante?.label,
       precoUnitario: unitario,
       precoTotal: Math.round(unitario * quantidade * 100) / 100,
     }

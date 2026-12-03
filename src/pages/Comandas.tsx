@@ -108,7 +108,7 @@ export default function Comandas() {
   const [precificandoPizza, setPrecificandoPizza] = useState(false)
   // Complementos (módulo opcional): produtos com grupos abrem a escolha
   const { mapa: complementosPorProduto } = useComplementosVenda()
-  const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: EntradaComplementos; quantidade?: number } | null>(null)
+  const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: EntradaComplementos; quantidade?: number; variante?: { id: string; label: string } } | null>(null)
   const [categorias, setCategorias] = useState<CategoriaSupabase[]>([])
   const [categoriaAtiva, setCategoriaAtiva] = useState('todos')
   const [searchTerm, setSearchTerm] = useState('')
@@ -247,7 +247,7 @@ export default function Comandas() {
   }
 
   /** Coloca (ou troca, ao editar) o produto com complementos na comanda selecionada */
-  const salvarComplementosNaComanda = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, itemId?: string) => {
+  const salvarComplementosNaComanda = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, itemId?: string, variante?: { id: string; label: string }) => {
     const unitario = Math.round((Number(produto.preco_promocional || produto.preco) + complementos.adicional_unitario) * 100) / 100
     const item: ItemComanda = {
       id: itemId ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
@@ -256,6 +256,8 @@ export default function Comandas() {
       precoUnitario: unitario,
       precoTotal: Math.round(unitario * quantidade * 100) / 100,
       complementos,
+      variantId: variante?.id,
+      variantLabel: variante?.label,
     }
     setComandas(prev => prev.map(comanda => {
       if (comanda.numero !== comandaSelecionada) return comanda
@@ -269,7 +271,8 @@ export default function Comandas() {
     if (item.complementos) {
       if (!complementosPorProduto?.[item.produto.id]?.length) return toast.error('Este produto não tem mais complementos')
       const { produto_id: _p, ...inicial } = item.complementos.entrada
-      setEscolhendo({ produto: item.produto, itemId: item.id, inicial, quantidade: item.quantidade })
+      setEscolhendo({ produto: item.produto, itemId: item.id, inicial, quantidade: item.quantidade,
+        variante: item.variantId ? { id: item.variantId, label: item.variantLabel ?? '' } : undefined })
       return
     }
     if (item.combo) {
@@ -308,7 +311,19 @@ export default function Comandas() {
       return
     }
     // Complementos (módulo opcional): produto com grupos abre a escolha
+    // (com variantes, escolhe a variante antes; handleConfirmarVariante segue)
     if (complementosPorProduto?.[produto.id]?.length) {
+      try {
+        const stockItem = await stockService.buscarPorProduto(produto.id)
+        const variantes = stockItem ? await stockService.buscarVariantes(stockItem.id) : []
+        if (variantes.length > 0) {
+          setProdutoSelecionado(produto)
+          setModalVarianteAberto(true)
+          return
+        }
+      } catch (error) {
+        console.error('Erro ao verificar variantes:', error)
+      }
       setEscolhendo({ produto })
       return
     }
@@ -441,6 +456,13 @@ export default function Comandas() {
   // Confirmar seleção de variante
   const handleConfirmarVariante = (variantId: string, variantLabel: string) => {
     if (!produtoSelecionado || comandaSelecionada === null) return
+    // Produto com complementos: depois da variante, abre a escolha dos complementos
+    if (complementosPorProduto?.[produtoSelecionado.id]?.length) {
+      setModalVarianteAberto(false)
+      setEscolhendo({ produto: produtoSelecionado, variante: { id: variantId, label: variantLabel } })
+      setProdutoSelecionado(null)
+      return
+    }
 
     const precoUnitario = Number(produtoSelecionado.preco_promocional || produtoSelecionado.preco)
 
@@ -1433,18 +1455,18 @@ export default function Comandas() {
       {/* Escolha de complementos (módulo Complementos) */}
       {escolhendo && (
         <EscolherComplementosModal
-          produto={{ id: escolhendo.produto.id, nome: escolhendo.produto.nome, preco: Number(escolhendo.produto.preco_promocional || escolhendo.produto.preco), imagem: escolhendo.produto.imagem_path || null }}
+          produto={{ id: escolhendo.produto.id, nome: escolhendo.variante ? `${escolhendo.produto.nome} - ${escolhendo.variante.label}` : escolhendo.produto.nome, preco: Number(escolhendo.produto.preco_promocional || escolhendo.produto.preco), imagem: escolhendo.produto.imagem_path || null }}
           grupos={complementosPorProduto?.[escolhendo.produto.id] ?? []}
           inicial={escolhendo.inicial}
           quantidadeInicial={escolhendo.quantidade}
           rotuloConfirmar={escolhendo.itemId ? 'Salvar alterações' : 'Adicionar à comanda'}
           onFechar={() => setEscolhendo(null)}
           onConfirmar={async (entrada, quantidade) => {
-            const { produto, itemId } = escolhendo
+            const { produto, itemId, variante } = escolhendo
             try {
               const anterior = itemId ? comandaAtual?.itens.find(i => i.id === itemId) : undefined
               const bloco = await precificarComplementos(produto.id, entrada, quantidade, anterior?.complementos?.uid)
-              salvarComplementosNaComanda(produto, bloco, quantidade, itemId)
+              salvarComplementosNaComanda(produto, bloco, quantidade, itemId, variante)
               setEscolhendo(null)
             } catch (e) {
               toast.error(e instanceof Error ? e.message : 'Não foi possível conferir os complementos')
