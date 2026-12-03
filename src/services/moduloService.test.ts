@@ -66,6 +66,7 @@ const TUDO: Permissoes = {
   podeAcessarMetricas: true,
   podeAcessarPizzaria: true,
   podeAcessarDelivery: true,
+  podeAcessarEntregadores: true,
 }
 
 const TODOS_MODULOS = [
@@ -80,6 +81,7 @@ const TODOS_MODULOS = [
   'estabelecimentos',
   'pizzaria',
   'delivery',
+  'entregadores',
 ]
 
 /** Permissões esperadas com todos os módulos: tudo, menos os recursos desativados */

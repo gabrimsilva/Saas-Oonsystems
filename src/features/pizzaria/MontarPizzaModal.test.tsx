@@ -20,7 +20,8 @@ const C: CardapioPizza = {
   linhas: [{ produto_id: 'p', categorias: [] }],
 }
 
-describe('modal de montagem da pizza', () => {
+// Muitos cliques simulados: com a suíte inteira rodando, passa dos 5 s padrão
+describe('modal de montagem da pizza', { timeout: 20000 }, () => {
   it('monta a pizza com preço ao vivo e devolve a montagem', async () => {
     const onConfirmar = vi.fn()
     const user = userEvent.setup()

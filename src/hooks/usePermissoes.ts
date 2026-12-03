@@ -41,6 +41,8 @@ export interface Permissoes {
   podeAcessarPizzaria: boolean
   /** Configurações › Delivery (só administradores, com o módulo ligado) */
   podeAcessarDelivery: boolean
+  /** Entregadores (todos os usuários da loja; cadastro só admins, pelo banco) */
+  podeAcessarEntregadores: boolean
 }
 
 /**
@@ -68,6 +70,7 @@ const getPermissoesPorFuncao = (funcao: Funcao): Permissoes => {
     podeAcessarMetricas: false,
     podeAcessarPizzaria: false,
     podeAcessarDelivery: false,
+    podeAcessarEntregadores: false,
   }
 
   switch (funcao) {
@@ -128,6 +131,7 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarMetricas: true,
     podeAcessarPizzaria: false,
     podeAcessarDelivery: false,
+    podeAcessarEntregadores: true,
   }
 
   if (perfil === 'operador') {
@@ -146,6 +150,7 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     // Cadastros da Pizzaria (o módulo do cliente ainda é aplicado por cima)
     podeAcessarPizzaria: true,
     podeAcessarDelivery: true,
+    podeAcessarEntregadores: true,
   }
 }
 
@@ -194,7 +199,7 @@ export function usePermissoes() {
         // Módulos ligados do cliente (menu e rotas de módulos desligados somem)
         const configuracao = await moduloService.minhaConfiguracao()
         setModulos(configuracao.modulos)
-        informarModalidade(configuracao.modalidade)
+        informarModalidade(configuracao.modalidade, configuracao.modulos)
 
         // Multi-estabelecimento: carregar perfil e vínculo (com fallback) — Req 6.4
         try {
@@ -266,6 +271,7 @@ export function usePermissoes() {
             podeAcessarMetricas: true,
             podeAcessarPizzaria: false,
             podeAcessarDelivery: false,
+            podeAcessarEntregadores: false,
           })
           return
         }
@@ -400,6 +406,10 @@ export function usePermissoes() {
     if (pagina === 'meu-plano') {
       return perfil === 'administrador_geral'
     }
+    // Entregadores: operação do dia (cadastro só admins, pelo banco)
+    if (pagina === 'entregadores') {
+      return permissoes.podeAcessarEntregadores
+    }
     // Delivery: configuração só para administradores, com o módulo ligado
     if (pagina === 'configuracoes-delivery') {
       return permissoes.podeAcessarDelivery
@@ -434,6 +444,7 @@ export function usePermissoes() {
     permissoes.podeAcessarMetricas,
     permissoes.podeAcessarPizzaria,
     permissoes.podeAcessarDelivery,
+    permissoes.podeAcessarEntregadores,
     perfil,
   ])
 

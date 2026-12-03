@@ -80,6 +80,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         icone: ClipboardList,
         submenu: [{ id: 'historico-comandas', titulo: 'Histórico de comandas', icone: History }],
       },
+      { id: 'entregadores', titulo: 'Entregadores', icone: Bike },
     ],
   },
   {

@@ -1,5 +1,10 @@
-import { useState, useEffect } from "react"
-import { ChefHat, CheckCircle, Truck, Package } from "lucide-react"
+import { useState, useEffect, useMemo, useCallback } from "react"
+import toast from "react-hot-toast"
+import { ChefHat, CheckCircle, CheckCircle2, Truck, Package, Bike } from "lucide-react"
+import { useModalidade, useModuloAtivo } from "@/features/modalidade/useModalidade"
+import { useEstabelecimento } from "@/contexts/EstabelecimentoContext"
+import { KanbanFoodContext, movimentoInvalidoFood, type ContextoKanbanFood } from "@/features/entregadores/kanbanFood"
+import { entregadoresService, type Entrega, type Entregador } from "@/features/entregadores/entregadoresService"
 import { supabase } from "@/lib/supabase"
 import { getEstabelecimentoAtivo } from "@/services"
 import { clienteService } from "@/lib/clienteService"
@@ -51,6 +56,15 @@ const STATUS_COLUMNS: ColunaConfig[] = [
   }
 ]
 
+/** Kanban Food (Food + Delivery): retirada vai de Prontos para Finalizados */
+const COLUNAS_FOOD: ColunaConfig[] = [
+  { id: 'Pedido criado', title: 'Novos pedidos', icon: Package, color: 'bg-primary/5 border-primary/15', badgeColor: 'bg-primary/10 text-primary' },
+  { id: 'Preparando', title: 'Em preparo', icon: ChefHat, color: 'bg-warning/5 border-warning/30', badgeColor: 'bg-warning/15 text-warning-foreground' },
+  { id: 'Liberado', title: 'Prontos', icon: CheckCircle, color: 'bg-success/5 border-success/30', badgeColor: 'bg-success/10 text-success' },
+  { id: 'Saiu para entrega', title: 'Saiu para entrega', icon: Bike, color: 'bg-info/5 border-info/25', badgeColor: 'bg-info/10 text-info' },
+  { id: 'Finalizado', title: 'Finalizados', icon: CheckCircle2, color: 'bg-muted/50 border-border', badgeColor: 'bg-muted text-foreground/80' },
+]
+
 export default function Pedidos() {
   const [searchTerm, setSearchTerm] = useState("")
   const [notificacoesAtivas, setNotificacoesAtivas] = useState(true)
@@ -84,6 +98,46 @@ export default function Pedidos() {
   useEffect(() => {
     carregarPedidos()
   }, [])
+
+  // Kanban Food: modalidade Food com Delivery; entregadores se o módulo estiver ligado
+  const { modalidade } = useModalidade()
+  const comDelivery = useModuloAtivo('delivery')
+  const comEntregadores = useModuloAtivo('entregadores')
+  const kanbanFood = modalidade === 'food' && comDelivery
+  const { estabelecimentoAtual } = useEstabelecimento()
+  const [entregadores, setEntregadores] = useState<Entregador[]>([])
+  const [entregas, setEntregas] = useState<Entrega[]>([])
+
+  const carregarEntregas = useCallback(async () => {
+    if (!kanbanFood || !comEntregadores) return
+    try {
+      const [lista, abertas] = await Promise.all([entregadoresService.listar(), entregadoresService.entregasAbertas()])
+      setEntregadores(lista)
+      setEntregas(abertas)
+    } catch (e) {
+      console.error('Erro ao carregar entregadores/entregas', e)
+    }
+  }, [kanbanFood, comEntregadores])
+
+  // Recarrega quando os pedidos mudam (saída e conclusão são gravadas pelo banco)
+  const assinaturaPedidos = pedidos.map(p => `${p.pedido_id}:${p.status}`).join('|')
+  useEffect(() => { carregarEntregas() }, [carregarEntregas, assinaturaPedidos])
+
+  const contextoFood = useMemo<ContextoKanbanFood | null>(() => {
+    if (!kanbanFood) return null
+    return {
+      comEntregadores,
+      entregadores,
+      entregaDoPedido: (id) => entregas.find(e => e.pedido_ref === id),
+      atribuir: async (id, entregadorId) => {
+        await entregadoresService.atribuir(id, entregadorId)
+        await carregarEntregas()
+      },
+      nomeLoja: estabelecimentoAtual?.nome ?? '',
+    }
+  }, [kanbanFood, comEntregadores, entregadores, entregas, carregarEntregas, estabelecimentoAtual?.nome])
+
+  const colunas = kanbanFood ? COLUNAS_FOOD : STATUS_COLUMNS
 
   const zerarPedidos = () => {
     setDialogZerarAberto(true)
@@ -256,6 +310,14 @@ export default function Pedidos() {
     if (!destination) return
     if (destination.droppableId === result.source.droppableId &&
         destination.index === result.source.index) return
+    if (kanbanFood) {
+      const pedido = pedidos.find(p => p.pedido_id === draggableId)
+      const invalido = movimentoInvalidoFood(destination.droppableId, !!pedido?.entrega_domicilio)
+      if (invalido) {
+        toast.error(invalido)
+        return
+      }
+    }
     atualizarStatus(draggableId, destination.droppableId)
   }
 
@@ -369,19 +431,21 @@ export default function Pedidos() {
       />
 
       {/* Kanban Board */}
+      <KanbanFoodContext.Provider value={contextoFood}>
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
-          {STATUS_COLUMNS.map((column) => (
+        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-6 ${kanbanFood ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4'}`}>
+          {colunas.map((column) => (
             <ColunaKanban
               key={column.id}
               config={column}
-              pedidos={getPedidosPorStatus(pedidosFiltrados, column.id)}
+              pedidos={getPedidosPorStatus(pedidosFiltrados, column.id, { colunaSaida: kanbanFood })}
               onStatusChange={atualizarStatus}
               onCancelar={handleCancelarPedido}
             />
           ))}
         </div>
       </DragDropContext>
+      </KanbanFoodContext.Provider>
 
       {/* Dialogs */}
       <DialogZerarPedidos

@@ -30,6 +30,9 @@ import { usePedidoExpandido } from "@/hooks/usePedidoExpandido"
 import { renderizarDetalhesCombo } from "@/utils/comboFormatacao"
 import { calcularDescontoEmReais } from "@/utils/descontoCalculation"
 import { detalhesPizza } from '@/features/pizzaria/itemPizza'
+import { proximaEtapaFood, useKanbanFood } from '@/features/entregadores/kanbanFood'
+import PainelEntregaCard from '@/features/entregadores/PainelEntregaCard'
+import { Bike, Pizza, UserRound, Wallet } from 'lucide-react'
 
 /** Próxima etapa do Kanban: no celular as colunas ficam empilhadas e arrastar é inviável */
 const PROXIMA_ETAPA: Record<string, { status: string; rotulo: string }> = {
@@ -48,6 +51,11 @@ interface PedidoCardProps {
 }
 
 export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragging = false }: PedidoCardProps) {
+  // Kanban Food (modalidade Food + Delivery): etapas por atendimento, ícones e entregador
+  const food = useKanbanFood()
+  const proxima = food ? proximaEtapaFood(pedido.status, !!pedido.entrega_domicilio) : PROXIMA_ETAPA[pedido.status]
+  const temPizza = Array.isArray(pedido.itens) && pedido.itens.some((i: unknown) => !!(i as { pizza?: unknown })?.pizza)
+  const entregaFood = food && pedido.entrega_domicilio ? food.entregaDoPedido((pedido as { id?: string }).id ?? '') : undefined
   const [showDetalhesModal, setShowDetalhesModal] = useState(false)
   const [showCancelarModal, setShowCancelarModal] = useState(false)
   
@@ -111,11 +119,26 @@ export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragg
                 title={pedido.entrega_domicilio ? "Entrega" : "Retirada"}
               >
                 {pedido.entrega_domicilio ? (
-                  <Truck className="w-3 h-3" />
+                  food ? <Bike className="w-3 h-3" /> : <Truck className="w-3 h-3" />
                 ) : (
                   <Store className="w-3 h-3" />
                 )}
               </Badge>
+              {temPizza && (
+                <Badge variant="outline" className="text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full whitespace-nowrap bg-warning/10 text-warning-foreground border-warning/40 flex items-center" title="Pedido com pizza">
+                  <Pizza className="w-3 h-3" />
+                </Badge>
+              )}
+              {food && pedido.mercado_pago_status !== 'approved' && (
+                <Badge variant="outline" className="text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full whitespace-nowrap bg-muted text-foreground/80 border-border flex items-center gap-1" title="Pagamento na entrega ou retirada">
+                  <Wallet className="w-3 h-3" /> A receber
+                </Badge>
+              )}
+              {entregaFood?.entregador_nome && (
+                <Badge variant="outline" className="text-[11px] sm:text-xs px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full whitespace-nowrap bg-primary/5 text-primary border-primary/30 flex items-center gap-1" title="Entregador vinculado">
+                  <UserRound className="w-3 h-3" /> {entregaFood.entregador_nome}
+                </Badge>
+              )}
               {pedido.forma_pagamento_dividido && (
                 <Badge
                   variant="outline"
@@ -202,14 +225,22 @@ export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragg
           </div>
 
           {/* Avançar etapa sem precisar arrastar o card */}
-          {PROXIMA_ETAPA[pedido.status] && (
+          {/* Kanban Food: endereço resumido, entregador, WhatsApp e mapas */}
+          {food && pedido.entrega_domicilio && pedido.cliente_bairro && (
+            <p className="mt-1 truncate text-xs text-muted-foreground" title={[pedido.cliente_endereco, pedido.cliente_numero, pedido.cliente_bairro].filter(Boolean).join(', ')}>
+              {[pedido.cliente_endereco && `${pedido.cliente_endereco}${pedido.cliente_numero ? `, ${pedido.cliente_numero}` : ''}`, pedido.cliente_bairro].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {food && <PainelEntregaCard pedido={pedido} />}
+
+          {proxima && (
             <Button
               variant="outline"
               size="sm"
               className="mt-1.5 sm:mt-2 w-full h-8 text-xs rounded-lg"
-              onClick={() => onStatusChange(pedido.pedido_id, PROXIMA_ETAPA[pedido.status].status)}
+              onClick={() => onStatusChange(pedido.pedido_id, proxima.status)}
             >
-              {PROXIMA_ETAPA[pedido.status].rotulo}
+              {proxima.rotulo}
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           )}

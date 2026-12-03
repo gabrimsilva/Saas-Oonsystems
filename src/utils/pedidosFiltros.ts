@@ -82,13 +82,15 @@ export function filtrarPedidosPorBusca(
  */
 export function getPedidosPorStatus(
   pedidos: PedidoSupabase[],
-  status: string
+  status: string,
+  /** Kanban Food: "Saiu para entrega" tem coluna própria */
+  opcoes: { colunaSaida?: boolean } = {}
 ): PedidoSupabase[] {
   if (status === 'Liberado') {
     return pedidos.filter(pedido =>
       pedido.status === 'Liberado' ||
       pedido.status === 'Pronto para retirada' ||
-      pedido.status === 'Saiu para entrega'
+      (!opcoes.colunaSaida && pedido.status === 'Saiu para entrega')
     )
   }
 
