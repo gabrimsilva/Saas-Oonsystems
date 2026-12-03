@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -129,6 +129,8 @@ export default function CarrinhoCatalogoSheet({
   const [endereco, setEndereco] = useState<EnderecoCheckout>(() => lerEndereco(chaveCliente))
   const [troco, setTroco] = useState<{ precisa: boolean; valor: number }>({ precisa: false, valor: 0 })
   const [buscandoCep, setBuscandoCep] = useState(false)
+  // Último CEP pedido: resposta de um CEP anterior que chegue atrasada é ignorada
+  const ultimoCep = useRef("")
   useEffect(() => {
     if (!delivery) return
     if ((atendimento === "entrega" && !delivery.aceita_entrega) || (atendimento === "retirada" && !delivery.aceita_retirada)) {
@@ -510,20 +512,26 @@ export default function CarrinhoCatalogoSheet({
                   onEndereco={setEndereco}
                   buscandoCep={buscandoCep}
                   onBuscarCep={async (cep) => {
+                    ultimoCep.current = cep
                     setBuscandoCep(true)
                     const achado = await buscarCep(cep)
+                    if (ultimoCep.current !== cep) return
                     setBuscandoCep(false)
                     if (!achado) return
-                    const doBairro = delivery.tipo_taxa === "bairro" && achado.bairro
+                    const porBairro = delivery.tipo_taxa === "bairro"
+                    const doBairro = porBairro && achado.bairro
                       ? delivery.bairros.find(b => b.nome.localeCompare(achado.bairro!, "pt-BR", { sensitivity: "base" }) === 0)
                       : undefined
+                    // CEP novo manda no endereço (número e complemento ficam).
+                    // Taxa por bairro: só troca o bairro se ele estiver na lista da loja.
                     setEndereco(e => ({
                       ...e,
-                      rua: e.rua || achado.rua || "",
-                      bairro: e.bairro || achado.bairro || "",
+                      rua: achado.rua || "",
                       cidade: achado.cidade || e.cidade,
                       uf: achado.uf || e.uf,
-                      bairro_id: e.bairro_id ?? doBairro?.id ?? null,
+                      ...(porBairro
+                        ? (doBairro ? { bairro: doBairro.nome, bairro_id: doBairro.id } : {})
+                        : { bairro: achado.bairro || "" }),
                     }))
                   }}
                   erroEndereco={erroEndereco}
