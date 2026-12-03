@@ -7,6 +7,7 @@ import { type ProdutoSupabase } from "@/services"
 import type { Sabor, Borda, Tamanho, Adicional } from '@/types/carrinho'
 import type { DescontoInput } from '@/types/supabase'
 import type { ComboDoItem, PizzaDoItem } from '@/features/pizzaria/vendaPizza'
+import type { ComplementosDoItem } from '@/features/complementos/complementosService'
 
 /**
  * Representa um produto no PDV
@@ -65,6 +66,8 @@ export interface ItemCarrinhoPDV {
   pizza?: PizzaDoItem
   /** Combo fechado (módulo Pizzaria): cópia com o preço oficial do banco */
   combo?: ComboDoItem
+  /** Complementos escolhidos (módulo Complementos): valor oficial do banco */
+  complementos?: ComplementosDoItem
 }
 
 /**

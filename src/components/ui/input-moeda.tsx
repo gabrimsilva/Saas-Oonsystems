@@ -14,6 +14,7 @@ interface InputMoedaProps {
   disabled?: boolean
   className?: string
   "aria-invalid"?: boolean
+  "aria-label"?: string
 }
 
 /**

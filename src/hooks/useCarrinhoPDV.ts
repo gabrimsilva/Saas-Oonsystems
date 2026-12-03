@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useEstabelecimento } from '@/contexts/EstabelecimentoContext'
 import { chaveLocalDoEstabelecimento } from '@/services/tenant'
 import { nomeDoItemPizza, type ComboDoItem, type PizzaDoItem } from '@/features/pizzaria/vendaPizza'
+import type { ComplementosDoItem } from '@/features/complementos/complementosService'
 
 /** Lê o carrinho salvo do PDV de um estabelecimento. */
 function lerCarrinhoSalvo(chave: string): ItemCarrinhoPDV[] {
@@ -168,7 +169,8 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
         item.produto.id === produto.id &&
         !item.saboresSelecionados &&
         !item.tamanhoSelecionado &&
-        !item.bordaSelecionada
+        !item.bordaSelecionada &&
+        !item.complementos
     )
     const precoUnitario = produto.precoPromocional || produto.preco
 
@@ -178,7 +180,8 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
           item.produto.id === produto.id &&
           !item.saboresSelecionados &&
           !item.tamanhoSelecionado &&
-          !item.bordaSelecionada
+          !item.bordaSelecionada &&
+          !item.complementos
             ? recalcularItem(item, item.quantidade + 1)
             : item
         )
@@ -358,6 +361,30 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
     }
     atualizarCarrinho([...carrinho, item])
     toast.success('Combo adicionado ao carrinho!')
+  }
+
+  /**
+   * Produto com complementos (valor oficial do banco somado ao preço do PDV);
+   * com index, troca o item editado
+   */
+  const adicionarComComplementos = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, index?: number) => {
+    const unitario = Math.round(((produto.precoPromocional || produto.preco) + complementos.adicional_unitario) * 100) / 100
+    const item: ItemCarrinhoPDV = {
+      produto,
+      quantidade,
+      complementos,
+      precoUnitario: unitario,
+      precoTotal: Math.round(unitario * quantidade * 100) / 100,
+    }
+    if (index !== undefined && carrinho[index]) {
+      const novo = [...carrinho]
+      novo[index] = item
+      atualizarCarrinho(novo)
+      toast.success('Item atualizado')
+      return
+    }
+    atualizarCarrinho([...carrinho, item])
+    toast.success('Produto adicionado ao carrinho!')
   }
 
   /**
@@ -559,6 +586,7 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
     adicionarComPersonalizacao,
     adicionarPizza,
     adicionarCombo,
+    adicionarComComplementos,
     adicionarComboSimples,
     adicionarComboPersonalizado,
     limparCarrinho,

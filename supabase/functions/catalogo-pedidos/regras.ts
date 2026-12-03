@@ -111,13 +111,44 @@ export interface ComboEntrada {
   itens: Array<{ item_id: string; pizzas?: Array<{ sabores: string[]; removidos: string[]; observacoes: string }>; escolhas?: string[] }>
 }
 
+/** Complementos de produto comum (módulo Complementos); preço e regras são do banco */
+export interface ComplementosEntrada {
+  escolhas: Array<{ opcao_id: string; quantidade: number }>
+  observacao: string
+}
+
 interface ItemEntrada {
   produto_id: string
   variante_id: string | null
   quantidade: number
   pizza: PizzaEntrada | null
   combo: ComboEntrada | null
+  complementos: ComplementosEntrada | null
 }
+
+/** Confere só o formato; mínimo, máximo, disponibilidade e preço são do banco (complementos_precificar) */
+export function validarComplementos(bruto: any): ComplementosEntrada {
+  if (!bruto || typeof bruto !== 'object') throw new ErroCliente('Complementos inválidos no carrinho.')
+  const lista = bruto.escolhas ?? []
+  if (!Array.isArray(lista) || lista.length > 100) throw new ErroCliente('Complementos inválidos no carrinho.')
+  const vistos = new Set<string>()
+  const escolhas = lista.map((e: any) => {
+    const opcao = String(e?.opcao_id ?? '')
+    const quantidade = e?.quantidade === undefined ? 1 : Number(e.quantidade)
+    if (!UUID_RE.test(opcao) || vistos.has(opcao) || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 50) {
+      throw new ErroCliente('Complementos inválidos no carrinho.')
+    }
+    vistos.add(opcao)
+    return { opcao_id: opcao, quantidade }
+  })
+  const observacao = String(bruto.observacao ?? '').trim()
+  if (observacao.length > 200) throw new ErroCliente('Observação do item com mais de 200 caracteres.')
+  return { escolhas, observacao }
+}
+
+/** Mesmas escolhas em qualquer ordem = mesma chave */
+export const chaveComplementos = (c: ComplementosEntrada) =>
+  JSON.stringify([[...c.escolhas].sort((a, b) => a.opcao_id.localeCompare(b.opcao_id)).map((e) => `${e.opcao_id}*${e.quantidade}`), c.observacao])
 
 export function validarCombo(bruto: any, comboId: string): ComboEntrada {
   if (!bruto || typeof bruto !== 'object' || !Array.isArray(bruto.itens) || bruto.itens.length > 30) {
@@ -229,15 +260,17 @@ export function validarEntradaCriar(body: any) {
     if (!Number.isInteger(qtd) || qtd < 1 || qtd > 10000) throw new ErroCliente('Quantidade inválida.')
     const pizza = i?.pizza ? validarPizza(i.pizza) : null
     const combo = i?.combo ? validarCombo(i.combo, produtoId) : null
+    const complementos = i?.complementos ? validarComplementos(i.complementos) : null
     if ((pizza || combo) && varianteId) throw new ErroCliente('Item inválido no carrinho.')
-    if (pizza && combo) throw new ErroCliente('Item inválido no carrinho.')
+    if ([pizza, combo, complementos].filter(Boolean).length > 1) throw new ErroCliente('Item inválido no carrinho.')
     const chave = pizza
       ? `${produtoId}:pizza:${chavePizza(pizza)}`
-      : combo ? `${produtoId}:combo:${chaveCombo(combo)}` : `${produtoId}:${varianteId ?? ''}`
+      : combo ? `${produtoId}:combo:${chaveCombo(combo)}`
+      : `${produtoId}:${varianteId ?? ''}${complementos ? `:compl:${chaveComplementos(complementos)}` : ''}`
     const atual = agrupados.get(chave)
     const quantidade = (atual?.quantidade ?? 0) + qtd
     if ((pizza || combo) && quantidade > 99) throw new ErroCliente('Quantidade inválida.')
-    agrupados.set(chave, { produto_id: produtoId, variante_id: varianteId, quantidade, pizza, combo })
+    agrupados.set(chave, { produto_id: produtoId, variante_id: varianteId, quantidade, pizza, combo, complementos })
   }
 
   // Delivery: o servidor decide o que vale (sem o módulo, tudo é retirada)

@@ -5,9 +5,9 @@
 
 /** Linhas prontas (tamanho, sabores, borda, adicionais, "Sem:", observação) ou null */
 export function detalhesPizza(item: unknown): string[] | null {
-  // Pizza montada ou combo (mesmo formato: linhas prontas gravadas pelo banco)
-  const i = item as { pizza?: { detalhes?: unknown }; combo?: { detalhes?: unknown } } | null
-  const detalhes = i?.pizza?.detalhes ?? i?.combo?.detalhes
+  // Pizza montada, combo ou complementos (mesmo formato: linhas prontas gravadas pelo banco)
+  const i = item as { pizza?: { detalhes?: unknown }; combo?: { detalhes?: unknown }; complementos?: { detalhes?: unknown } } | null
+  const detalhes = i?.pizza?.detalhes ?? i?.combo?.detalhes ?? i?.complementos?.detalhes
   return Array.isArray(detalhes) ? detalhes.map(String) : null
 }
 

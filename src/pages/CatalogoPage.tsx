@@ -23,6 +23,8 @@ import {
 } from "@/services/lojaOnlineService"
 import { useEstabelecimentoPublico } from "@/contexts/EstabelecimentoPublicoContext"
 import { useCarrinhoCatalogo, chaveItem, type ItemCarrinhoCatalogo } from "@/hooks/useCarrinhoCatalogo"
+import { complementosService } from '@/features/complementos/complementosService'
+import { adicionalDe, type EntradaComplementos, type MapaComplementos } from '@/features/complementos/complementos'
 import { Info, Package, ShoppingCart } from "lucide-react"
 import { chaveTelefoneLoja } from '@/services/tenant'
 import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
@@ -84,6 +86,10 @@ export default function CatalogoPage() {
   // Combos fechados (módulo Pizzaria)
   const [combos, setCombos] = useState<ComboCardapio[]>([])
   const [montandoCombo, setMontandoCombo] = useState<{ combo: ComboCardapio; inicial?: EntradaCombo; chave?: string; quantidade?: number } | null>(null)
+  // Complementos (módulo opcional): null = loja sem o módulo
+  const [complementosPorProduto, setComplementosPorProduto] = useState<MapaComplementos | null>(null)
+  // Item do carrinho sendo editado pelo modal do produto (complementos)
+  const [editandoItem, setEditandoItem] = useState<{ chave: string; edicao: { varianteId: string | null; quantidade: number; complementos: EntradaComplementos | null } } | null>(null)
   const [montando, setMontando] = useState<{ produto: ProdutoCatalogo; inicial?: { montagem: MontagemPizza; quantidade: number }; chave?: string } | null>(null)
 
   // Carregar dados iniciais
@@ -99,7 +105,7 @@ export default function CatalogoPage() {
 
       // O visitante enxerga produtos e categorias de todas as lojas: filtrar
       // sempre pela loja do slug.
-      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery, listaCombos] = await Promise.all([
+      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery, listaCombos, mapaComplementos] = await Promise.all([
         // Colunas explícitas: o visitante não tem acesso ao custo
         supabase
           .from('produtos')
@@ -131,8 +137,10 @@ export default function CatalogoPage() {
         supabase.rpc('catalogo_mais_vendidos', { p_estabelecimento_id: estabId }),
         lojaOnlineService.buscarCardapioPizza(estabId),
         lojaOnlineService.buscarDelivery(estabId),
-        lojaOnlineService.buscarCombos(estabId)
+        lojaOnlineService.buscarCombos(estabId),
+        complementosService.buscarDoCardapio(estabId)
       ])
+      setComplementosPorProduto(mapaComplementos)
 
       if (produtosResult.error) throw produtosResult.error
       if (categoriasResult.error) throw categoriasResult.error
@@ -260,6 +268,7 @@ export default function CatalogoPage() {
   const handleFecharModal = () => {
     setModalDetalhesAberto(false)
     setProdutoSelecionado(null)
+    setEditandoItem(null)
   }
 
   // ---- Pedidos online (carrinho) ----
@@ -273,25 +282,37 @@ export default function CatalogoPage() {
         if (produto && item.pizza) {
           return soma + (cardapioPizza ? precoDaMontagem(cardapioPizza, item.produtoId, item.pizza, item.quantidade)?.total ?? 0 : 0)
         }
-        return produto ? soma + precoUnitario(produto, modo) * item.quantidade : soma
+        if (!produto) return soma
+        const grupos = complementosPorProduto?.[item.produtoId] ?? []
+        const adicional = item.complementos ? adicionalDe(grupos, item.complementos) : 0
+        return soma + (precoUnitario(produto, modo) + adicional) * item.quantidade
       }, 0),
-    [carrinho.itens, produtosPorId, modo, cardapioPizza]
+    [carrinho.itens, produtosPorId, modo, cardapioPizza, complementosPorProduto]
   )
 
   const { adicionar } = carrinho
   const handleAdicionarAoCarrinho = useCallback((item: ItemCarrinhoCatalogo) => {
+    if (editandoItem) {
+      carrinho.substituir(editandoItem.chave, item)
+      setEditandoItem(null)
+      toast.success('Item atualizado')
+      return
+    }
     adicionar(item)
     const produto = produtosPorId.get(item.produtoId)
     toast.success(`${item.quantidade}x ${produto?.nome ?? 'produto'} adicionado ao carrinho`)
-  }, [adicionar, produtosPorId])
+  }, [adicionar, produtosPorId, editandoItem, carrinho.substituir])
 
+  // Estoque: soma todas as linhas do mesmo produto/variante (com complementos diferentes), menos a que está sendo editada
   const quantidadeNoCarrinho = useCallback(
     (varianteId: string | null) => {
       if (!produtoSelecionado) return 0
-      const chave = chaveItem({ produtoId: produtoSelecionado.id, varianteId })
-      return carrinho.itens.find(i => chaveItem(i) === chave)?.quantidade ?? 0
+      return carrinho.itens
+        .filter(i => i.produtoId === produtoSelecionado.id && (i.varianteId ?? null) === varianteId && !i.pizza && !i.combo
+          && chaveItem(i) !== editandoItem?.chave)
+        .reduce((s, i) => s + i.quantidade, 0)
     },
-    [carrinho.itens, produtoSelecionado]
+    [carrinho.itens, produtoSelecionado, editandoItem]
   )
 
   // Busca por nome (sem acento/caixa) + ordenação; a ordem vale também dentro de cada categoria
@@ -491,7 +512,13 @@ export default function CatalogoPage() {
         onClose={handleFecharModal}
         produto={produtoSelecionado}
         whatsapp={configuracao.telefone}
-        compra={pedidosAtivos ? { modo, quantidadeNoCarrinho, onAdicionar: handleAdicionarAoCarrinho } : undefined}
+        compra={pedidosAtivos ? {
+          modo,
+          quantidadeNoCarrinho,
+          onAdicionar: handleAdicionarAoCarrinho,
+          complementos: complementosPorProduto && produtoSelecionado ? (complementosPorProduto[produtoSelecionado.id] ?? []) : undefined,
+          edicao: editandoItem?.edicao,
+        } : undefined}
       />
 
       {/* Montagem de pizza (módulo Pizzaria) */}
@@ -579,6 +606,15 @@ export default function CatalogoPage() {
             cardapioPizza={cardapioPizza}
             delivery={delivery}
             combos={combos}
+            complementos={complementosPorProduto}
+            onEditarComplementos={(chave, item) => {
+              const produto = produtosPorId.get(item.produtoId)
+              if (!produto) return
+              setCarrinhoAberto(false)
+              setEditandoItem({ chave, edicao: { varianteId: item.varianteId, quantidade: item.quantidade, complementos: item.complementos ?? null } })
+              setProdutoSelecionado(produto)
+              setModalDetalhesAberto(true)
+            }}
             onEditarCombo={(chave, item) => {
               const combo = combos.find(c => c.id === item.produtoId)
               if (!combo || !item.combo) return

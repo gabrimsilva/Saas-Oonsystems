@@ -24,6 +24,7 @@ import {
   Hourglass,
   Info,
   Layers,
+  ListPlus,
   LayoutDashboard,
   Lightbulb,
   Package,
@@ -91,7 +92,10 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         id: 'produtos',
         titulo: 'Produtos',
         icone: Package,
-        submenu: [{ id: 'categorias', titulo: 'Categorias', icone: Layers }],
+        submenu: [
+          { id: 'categorias', titulo: 'Categorias', icone: Layers },
+          { id: 'complementos', titulo: 'Complementos', icone: ListPlus },
+        ],
       },
       {
         id: 'estoque-produtos',

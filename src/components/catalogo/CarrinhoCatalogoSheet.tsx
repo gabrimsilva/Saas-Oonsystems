@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ArrowLeft, Banknote, CreditCard, Loader2, Minus, Pencil, Plus, QrCode, ShoppingBag, Trash2, Wallet } from "lucide-react"
 import { descreverMontagem, precoDaMontagem, validarMontagem, type CardapioPizza } from "@/features/pizzaria/montagem"
 import { descreverCombo, faltaNoCombo, type ComboCardapio } from "@/features/pizzaria/combos"
+import { adicionalDe, detalhesDe, faltaNosComplementos, type MapaComplementos } from "@/features/complementos/complementos"
 import {
   atendimentoPadrao,
   bloqueioDosPedidos,
@@ -51,6 +52,10 @@ interface CarrinhoCatalogoSheetProps {
   combos?: ComboCardapio[]
   /** Reabre a montagem de um combo do carrinho */
   onEditarCombo?: (chave: string, item: ItemCarrinhoCatalogo) => void
+  /** Complementos por produto (módulo Complementos); null se a loja não tem o módulo */
+  complementos?: MapaComplementos | null
+  /** Reabre a escolha de complementos de um item do carrinho */
+  onEditarComplementos?: (chave: string, item: ItemCarrinhoCatalogo) => void
   modo: TipoVenda
   config: ConfigCatalogoPublica
   /** Formas aceitas na retirada/entrega (Configurações > Pagamento), usadas sem pagamento online */
@@ -101,6 +106,8 @@ export default function CarrinhoCatalogoSheet({
   onEditarPizza,
   delivery = null,
   combos = [],
+  complementos = null,
+  onEditarComplementos,
   onEditarCombo,
   modo,
   config,
@@ -186,7 +193,13 @@ export default function CarrinhoCatalogoSheet({
               detalhes: combo ? descreverCombo(combo, item.combo, cardapioPizza) : [],
             }
           }
-          const unitario = precoUnitario(produto, modo)
+          // Complementos: preço do produto + opções; 0 = algo saiu do cardápio (editar ou remover)
+          const grupos = complementos?.[item.produtoId] ?? []
+          const comComplementos = !!item.complementos || grupos.length > 0
+          const entradaCompl = item.complementos ?? { escolhas: [], observacao: "" }
+          const complValido = !comComplementos || (!!complementos && !faltaNosComplementos(grupos, entradaCompl))
+          const base = precoUnitario(produto, modo)
+          const unitario = !complValido ? 0 : comComplementos ? Math.round((base + adicionalDe(grupos, entradaCompl)) * 100) / 100 : base
           return {
             item,
             chave: chaveItem(item),
@@ -194,11 +207,12 @@ export default function CarrinhoCatalogoSheet({
             unitario,
             total: unitario * item.quantidade,
             disponivel: disponivelParaCompra(produto, item.varianteId),
-            detalhes: [] as string[],
+            detalhes: comComplementos ? detalhesDe(grupos, entradaCompl) : ([] as string[]),
+            complementosInvalidos: !complValido,
           }
         })
         .filter((l): l is NonNullable<typeof l> => l !== null),
-    [itens, produtos, modo, cardapioPizza, combos]
+    [itens, produtos, modo, cardapioPizza, combos, complementos]
   )
 
   const total = linhas.reduce((soma, l) => soma + l.total, 0)
@@ -255,6 +269,7 @@ export default function CarrinhoCatalogoSheet({
           quantidade: l.item.quantidade,
           pizza: l.item.pizza ?? null,
           combo: l.item.combo ?? null,
+          ...(l.item.complementos ? { complementos: l.item.complementos } : {}),
         })),
         observacoes: observacoes.trim() || undefined,
         ...(delivery
@@ -338,6 +353,8 @@ export default function CarrinhoCatalogoSheet({
                       <p className="text-xs text-destructive font-medium mt-1" role="alert">
                         {l.item.pizza || l.item.combo
                           ? `Algo ${l.item.combo ? "deste combo" : "desta pizza"} saiu do cardápio. Edite ou remova.`
+                          : "complementosInvalidos" in l && l.complementosInvalidos
+                          ? "Os complementos deste item mudaram. Edite ou remova."
                           : "Indisponível para pedido online. Remova este item."}
                       </p>
                     )}
@@ -348,6 +365,16 @@ export default function CarrinhoCatalogoSheet({
                         className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
                       >
                         <Pencil className="h-3 w-3" /> Editar combo
+                      </button>
+                    )}
+                    {"complementosInvalidos" in l && onEditarComplementos && complementos && !l.item.pizza && !l.item.combo
+                      && ((complementos[l.item.produtoId]?.length ?? 0) > 0 || !!l.item.complementos) && (
+                      <button
+                        type="button"
+                        onClick={() => onEditarComplementos(l.chave, l.item)}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" /> Editar
                       </button>
                     )}
                     {l.item.pizza && onEditarPizza && cardapioPizza && (

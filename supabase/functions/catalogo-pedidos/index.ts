@@ -268,6 +268,36 @@ async function criarPedido(req: Request, body: any) {
     pizzas.set(item, calculada)
   }
 
+  // Complementos (módulo opcional): produto com grupos sempre passa pelo banco,
+  // que confere mínimo/máximo e soma as opções (o navegador não manda preço)
+  const complementos = new Map<object, any>()
+  const comuns = entrada.itens.filter((i) => !i.combo && !i.pizza)
+  if (comuns.length) {
+    const { data: mapaGrupos, error: errGrupos } = await db.rpc('catalogo_complementos', { p_estabelecimento_id: entrada.estabelecimentoId })
+    if (errGrupos) throw errGrupos
+    for (const item of comuns) {
+      const grupos = mapaGrupos?.[item.produto_id]
+      if (!item.complementos && !(Array.isArray(grupos) && grupos.length)) continue
+      if (!mapaGrupos) throw new ErroCliente('Um dos itens mudou no cardápio. Atualize a página.')
+      const nome = mapaProdutos.get(item.produto_id)!.nome
+      const { data: calculado, error: errCompl } = await db.rpc('complementos_precificar', {
+        p_estabelecimento_id: entrada.estabelecimentoId,
+        p_entrada: {
+          produto_id: item.produto_id,
+          quantidade: item.quantidade,
+          escolhas: item.complementos?.escolhas ?? [],
+          observacao: item.complementos?.observacao ?? '',
+        },
+      })
+      if (errCompl) {
+        // Mensagens de complementos_precificar já trazem o nome do produto
+        if (errCompl.code === 'P0001') throw new ErroCliente(errCompl.message.includes(nome) ? errCompl.message : `${nome}: ${errCompl.message}`, 409)
+        throw errCompl
+      }
+      complementos.set(item, calculado)
+    }
+  }
+
   // Itens com preço do servidor
   let subtotal = 0
   const itensPedido = entrada.itens.map((item) => {
@@ -336,8 +366,10 @@ async function criarPedido(req: Request, body: any) {
       }
     }
 
-    const unitario = centavos(precoCatalogo(p, entrada.tipoVenda))
-    if (unitario <= 0) throw new ErroCliente(`"${p.nome}" não está disponível para pedido online.`)
+    const base = centavos(precoCatalogo(p, entrada.tipoVenda))
+    if (base <= 0) throw new ErroCliente(`"${p.nome}" não está disponível para pedido online.`)
+    const compl = complementos.get(item)
+    const unitario = centavos(base + (compl ? Number(compl.adicional_unitario) || 0 : 0))
     const totalItem = centavos(unitario * item.quantidade)
     subtotal = centavos(subtotal + totalItem)
     const varianteNome = variante ? String(variante.nome || variante.label || '') : null
@@ -356,6 +388,14 @@ async function criarPedido(req: Request, body: any) {
         preco: unitario,
         categoria_nome: p.categoria_nome,
       },
+      // Linhas oficiais (impressão, Kanban) e a escolha, no formato do PDV/comandas
+      ...(compl ? {
+        complementos: {
+          ...compl,
+          uid: crypto.randomUUID(),
+          entrada: { produto_id: p.id, escolhas: item.complementos?.escolhas ?? [], observacao: item.complementos?.observacao ?? '' },
+        },
+      } : {}),
     }
   })
 
@@ -448,7 +488,7 @@ async function criarPedido(req: Request, body: any) {
         pagamento_online: false,
         total: Number(pedido.total),
         observacoes: entrada.observacoes,
-        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: (i as any).pizza?.detalhes ?? (i as any).combo?.detalhes })),
+        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: (i as any).pizza?.detalhes ?? (i as any).combo?.detalhes ?? (i as any).complementos?.detalhes })),
         // Linhas de entrega/retirada só para lojas com o módulo Delivery
         ...(delivery ? {
         entrega: atendimento.atendimento === 'entrega',
@@ -681,7 +721,7 @@ async function confirmarPedido(body: any) {
       quantidade: i.quantidade,
       preco_unitario: i.preco_unitario,
       subtotal: i.subtotal,
-      detalhes: i.pizza?.detalhes ?? i.combo?.detalhes,
+      detalhes: i.pizza?.detalhes ?? i.combo?.detalhes ?? i.complementos?.detalhes,
     })),
     // Atendimento (sem dados pessoais além do bairro)
     entrega: !!pedido.entrega_domicilio,

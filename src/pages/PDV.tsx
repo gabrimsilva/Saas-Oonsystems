@@ -35,6 +35,9 @@ import { precificarCombo, precificarPizza, useCardapioPizzaVenda } from '@/featu
 import MontarComboModal from '@/features/pizzaria/MontarComboModal'
 import type { EntradaCombo } from '@/features/pizzaria/combos'
 import type { MontagemPizza } from '@/features/pizzaria/montagem'
+import EscolherComplementosModal from '@/features/complementos/EscolherComplementosModal'
+import { precificarComplementos, useComplementosVenda } from '@/features/complementos/complementosService'
+import type { EntradaComplementos } from '@/features/complementos/complementos'
 
 /**
  * Página PDV (Ponto de Venda)
@@ -67,6 +70,9 @@ export default function PDV() {
     const [montandoCombo, setMontandoCombo] = useState<{ produto: ProdutoPDV; index?: number; inicial?: EntradaCombo } | null>(null)
     const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; index?: number; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
     const [precificandoPizza, setPrecificandoPizza] = useState(false)
+    // Complementos (módulo opcional): produtos com grupos abrem a escolha
+    const { mapa: complementosPorProduto } = useComplementosVenda()
+    const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; index?: number; inicial?: EntradaComplementos; quantidade?: number } | null>(null)
 
     // Estado para mensagens
     const [mensagemDialog, setMensagemDialog] = useState<{ titulo: string; descricao: string } | null>(null)
@@ -79,6 +85,7 @@ export default function PDV() {
         adicionarComPersonalizacao,
         adicionarPizza,
         adicionarCombo,
+        adicionarComComplementos,
         limparCarrinho,
         calcularSubtotal,
         aplicarDescontoItem,
@@ -181,7 +188,8 @@ export default function PDV() {
             !item.observacoes &&
             !item.variantId &&
             !item.pizza &&
-            !item.combo
+            !item.combo &&
+            !item.complementos
         )
     }
 
@@ -195,6 +203,11 @@ export default function PDV() {
         // Combo fechado (módulo Pizzaria): abre a montagem do combo
         if ((produto as { ehCombo?: boolean }).ehCombo && index === undefined) {
             setMontandoCombo({ produto })
+            return
+        }
+        // Complementos (módulo opcional): produto com grupos abre a escolha (inclusive pelo leitor)
+        if (index === undefined && complementosPorProduto?.[produto.id]?.length) {
+            setEscolhendo({ produto })
             return
         }
         // Se foi passado um índice, apenas incrementar (não precisa verificar personalizações)
@@ -507,6 +520,13 @@ export default function PDV() {
                         if (!item?.combo || !produto) return toast.error('Este combo não está mais à venda')
                         setMontandoCombo({ produto, index, inicial: item.combo.entrada })
                     }}
+                    onEditarComplementos={(index) => {
+                        const item = carrinho[index]
+                        if (!item?.complementos) return
+                        if (!complementosPorProduto?.[item.produto.id]?.length) return toast.error('Este produto não tem mais complementos')
+                        const { produto_id: _p, ...inicial } = item.complementos.entrada
+                        setEscolhendo({ produto: item.produto, index, inicial, quantidade: item.quantidade })
+                    }}
                     onEditarPizza={(index) => {
                         const item = carrinho[index]
                         const linha = linhasPizza.find(l => l.id === item?.produto.id)
@@ -535,6 +555,29 @@ export default function PDV() {
                 simplified={true}
                 carrinhoVazio={carrinho.length === 0}
             />
+
+            {/* Escolha de complementos (módulo Complementos) */}
+            {escolhendo && (
+                <EscolherComplementosModal
+                    produto={{ id: escolhendo.produto.id, nome: escolhendo.produto.nome, preco: escolhendo.produto.precoPromocional || escolhendo.produto.preco, imagem: escolhendo.produto.imagem_path || null }}
+                    grupos={complementosPorProduto?.[escolhendo.produto.id] ?? []}
+                    inicial={escolhendo.inicial}
+                    quantidadeInicial={escolhendo.quantidade}
+                    rotuloConfirmar={escolhendo.index !== undefined ? 'Salvar alterações' : 'Adicionar'}
+                    onFechar={() => setEscolhendo(null)}
+                    onConfirmar={async (entrada, quantidade) => {
+                        const { produto, index } = escolhendo
+                        try {
+                            const anterior = index !== undefined ? carrinho[index]?.complementos : undefined
+                            const bloco = await precificarComplementos(produto.id, entrada, quantidade, anterior?.uid)
+                            adicionarComComplementos(produto, bloco, quantidade, index)
+                            setEscolhendo(null)
+                        } catch (e) {
+                            toast.error(e instanceof Error ? e.message : 'Não foi possível conferir os complementos')
+                        }
+                    }}
+                />
+            )}
 
             {/* Montagem de pizza (módulo Pizzaria) */}
             {montandoPizza && cardapioPizza && (

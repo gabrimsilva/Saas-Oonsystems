@@ -29,8 +29,8 @@ Deno.test('agrupa itens repetidos do mesmo produto e variante', () => {
     ],
   })
   assertEquals(e.itens, [
-    { produto_id: PROD, variante_id: VAR, quantidade: 4, pizza: null, combo: null },
-    { produto_id: PROD, variante_id: null, quantidade: 1, pizza: null, combo: null },
+    { produto_id: PROD, variante_id: VAR, quantidade: 4, pizza: null, combo: null, complementos: null },
+    { produto_id: PROD, variante_id: null, quantidade: 1, pizza: null, combo: null, complementos: null },
   ])
 })
 
@@ -220,4 +220,34 @@ Deno.test('combo fechado: recusa borda e adicionais; preço nunca vem do navegad
   assertThrows(() => validarEntradaCriar(comCombo({ itens: [{ item_id: 'x' }] })), ErroCliente)
   const e = validarEntradaCriar(comCombo({ preco: 0.01, itens: [{ item_id: ITEM, escolhas: [S1] }] }))
   assertEquals(Object.keys(e.itens[0].combo!).sort(), ['combo_id', 'itens'])
+})
+
+const OP1 = '44444444-4444-4444-8444-444444444441'
+const OP2 = '44444444-4444-4444-8444-444444444442'
+
+Deno.test('complementos: junta escolhas iguais em qualquer ordem e separa observações diferentes', () => {
+  const e = validarEntradaCriar({
+    ...base(),
+    itens: [
+      { produto_id: PROD, quantidade: 1, complementos: { escolhas: [{ opcao_id: OP1, quantidade: 2 }, { opcao_id: OP2 }], observacao: ' sem cebola ' } },
+      { produto_id: PROD, quantidade: 2, complementos: { escolhas: [{ opcao_id: OP2, quantidade: 1 }, { opcao_id: OP1, quantidade: 2 }], observacao: 'sem cebola' } },
+      { produto_id: PROD, quantidade: 1, complementos: { escolhas: [{ opcao_id: OP2 }], observacao: '' } },
+      { produto_id: PROD, quantidade: 1 },
+    ],
+  })
+  assertEquals(e.itens.length, 3)
+  assertEquals(e.itens[0].quantidade, 3)
+  const c = e.itens[0].complementos!
+  assertEquals([...c.escolhas].sort((a, b) => a.opcao_id.localeCompare(b.opcao_id)), [{ opcao_id: OP1, quantidade: 2 }, { opcao_id: OP2, quantidade: 1 }])
+  assertEquals(c.observacao, 'sem cebola')
+  assertEquals(e.itens[2].complementos, null)
+})
+
+Deno.test('complementos: recusa formato inválido (preço e regras são do banco)', () => {
+  const item = (complementos: unknown) => ({ ...base(), itens: [{ produto_id: PROD, quantidade: 1, complementos }] })
+  assertThrows(() => validarEntradaCriar(item({ escolhas: [{ opcao_id: 'x' }] })), ErroCliente, 'Complementos inválidos')
+  assertThrows(() => validarEntradaCriar(item({ escolhas: [{ opcao_id: OP1 }, { opcao_id: OP1 }] })), ErroCliente, 'Complementos inválidos')
+  assertThrows(() => validarEntradaCriar(item({ escolhas: [{ opcao_id: OP1, quantidade: 0 }] })), ErroCliente, 'Complementos inválidos')
+  assertThrows(() => validarEntradaCriar(item({ escolhas: [], observacao: 'a'.repeat(201) })), ErroCliente, '200 caracteres')
+  assertThrows(() => validarEntradaCriar({ ...base(), itens: [{ produto_id: PROD, quantidade: 1, pizza: { tamanho_id: OP1, sabores: [OP2] }, complementos: { escolhas: [] } }] }), ErroCliente, 'Item inválido')
 })

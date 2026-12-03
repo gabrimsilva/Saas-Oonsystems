@@ -15,6 +15,11 @@ import { disponivelParaCompra, formatarReais, precoAnterior, precoUnitario } fro
 import type { ItemCarrinhoCatalogo } from "@/hooks/useCarrinhoCatalogo"
 import type { TipoVenda } from "@/services/lojaOnlineService"
 import toast from 'react-hot-toast'
+import SeletorComplementos from "@/features/complementos/SeletorComplementos"
+import {
+  adicionalDe, entradaVazia, faltaNosComplementos, limparEntrada, temConteudo,
+  type EntradaComplementos, type GrupoComplemento,
+} from "@/features/complementos/complementos"
 
 interface CatalogoProdutoModalProps {
   isOpen: boolean
@@ -27,6 +32,10 @@ interface CatalogoProdutoModalProps {
     /** Quantidade deste produto/variante que já está no carrinho */
     quantidadeNoCarrinho: (varianteId: string | null) => number
     onAdicionar: (item: ItemCarrinhoCatalogo) => void
+    /** Grupos de complementos do produto (módulo Complementos); ausente = loja sem o módulo */
+    complementos?: GrupoComplemento[]
+    /** Editando um item do carrinho: começa com o que já foi escolhido */
+    edicao?: { varianteId: string | null; quantidade: number; complementos: EntradaComplementos | null }
   }
 }
 
@@ -39,12 +48,17 @@ export default function CatalogoProdutoModal({
 }: CatalogoProdutoModalProps) {
   const [varianteId, setVarianteId] = useState<string | null>(null)
   const [quantidade, setQuantidade] = useState(1)
+  const [complementos, setComplementos] = useState<EntradaComplementos>(entradaVazia)
+  const [tentou, setTentou] = useState(false)
+  const edicao = compra?.edicao
 
-  // Reinicia a seleção a cada produto aberto
+  // Reinicia a seleção a cada produto aberto (ou começa do item editado)
   useEffect(() => {
-    setVarianteId(null)
-    setQuantidade(1)
-  }, [produto?.id, isOpen])
+    setVarianteId(edicao?.varianteId ?? null)
+    setQuantidade(edicao?.quantidade ?? 1)
+    setComplementos(edicao?.complementos ?? entradaVazia())
+    setTentou(false)
+  }, [produto?.id, isOpen, edicao])
 
   if (!produto) return null
 
@@ -107,19 +121,27 @@ export default function CatalogoProdutoModal({
   const restante = disponivel === null ? null : Math.max(disponivel - noCarrinho, 0)
   const precisaVariante = temVariantes && !varianteId
   const esgotado = !precisaVariante && restante !== null && restante <= 0
-  const preco = compra ? precoUnitario(produto, compra.modo) : null
-  const anterior = compra ? precoAnterior(produto, compra.modo) : null
-  const semPreco = !!compra && (preco ?? 0) <= 0
+  const grupos = compra?.complementos
+  const erroComplementos = grupos ? faltaNosComplementos(grupos, complementos) : null
+  const precoBase = compra ? precoUnitario(produto, compra.modo) : null
+  const preco = precoBase !== null && grupos ? Math.round((precoBase + adicionalDe(grupos, complementos)) * 100) / 100 : precoBase
+  const anterior = compra && !(grupos && adicionalDe(grupos, complementos) > 0) ? precoAnterior(produto, compra.modo) : null
+  const semPreco = !!compra && (precoBase ?? 0) <= 0
   const podeAdicionar = !!compra && !semPreco && !precisaVariante && !esgotado && quantidade >= 1
 
   const handleAdicionar = () => {
     if (!compra || !podeAdicionar) return
+    setTentou(true)
+    if (erroComplementos) return
     const variante = produto.variantes?.find(v => v.id === varianteId)
+    const escolhidos = limparEntrada(complementos)
     compra.onAdicionar({
       produtoId: produto.id,
       varianteId,
       varianteNome: variante?.nome ?? null,
-      quantidade
+      quantidade,
+      // Só vai o bloco quando há grupos ou observação (sem nada, o item fica como sempre foi)
+      ...(grupos && (grupos.length > 0 || temConteudo(escolhidos)) ? { complementos: escolhidos } : {}),
     })
     onClose()
   }
@@ -217,6 +239,10 @@ export default function CatalogoProdutoModal({
                 </fieldset>
               )}
 
+              {grupos && !semPreco && (
+                <SeletorComplementos grupos={grupos} valor={complementos} onChange={setComplementos} destacarPendentes={tentou} />
+              )}
+
               {!precisaVariante && !esgotado && (
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-medium text-foreground">Quantidade</span>
@@ -260,6 +286,9 @@ export default function CatalogoProdutoModal({
                 </div>
               )}
 
+              {tentou && erroComplementos && (
+                <p className="text-sm text-destructive font-medium" role="alert">{erroComplementos}</p>
+              )}
               {semPreco && (
                 <p className="text-sm text-warning-foreground font-medium" role="status">
                   Produto sem preço cadastrado. Fale com a loja pelo WhatsApp.
@@ -287,7 +316,7 @@ export default function CatalogoProdutoModal({
                     ? "Indisponível para pedido online"
                     : precisaVariante
                     ? "Escolha uma opção"
-                    : `Adicionar${preco !== null ? ` · ${formatarReais(preco * quantidade)}` : ""}`}
+                    : `${edicao ? "Salvar alterações" : "Adicionar"}${preco !== null ? ` · ${formatarReais(preco * quantidade)}` : ""}`}
                 </Button>
                 <button
                   type="button"

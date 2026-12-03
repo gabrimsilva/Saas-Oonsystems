@@ -28,6 +28,7 @@ export type AdminPage =
   | 'configuracoes-gerais'
   | 'configuracoes-delivery'
   | 'entregadores'
+  | 'complementos'
   | 'pizzaria-linhas'
   | 'pizzaria-combos'
   | 'pizzaria-tamanhos'

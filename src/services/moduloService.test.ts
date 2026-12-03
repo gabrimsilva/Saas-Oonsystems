@@ -67,6 +67,7 @@ const TUDO: Permissoes = {
   podeAcessarPizzaria: true,
   podeAcessarDelivery: true,
   podeAcessarEntregadores: true,
+  podeAcessarComplementos: true,
 }
 
 const TODOS_MODULOS = [
@@ -82,6 +83,7 @@ const TODOS_MODULOS = [
   'pizzaria',
   'delivery',
   'entregadores',
+  'complementos',
 ]
 
 /** Permissões esperadas com todos os módulos: tudo, menos os recursos desativados */
@@ -100,6 +102,12 @@ describe('aplicarModulos', () => {
     const r = aplicarModulos(TUDO, [...TODOS_MODULOS, 'sabores_adicionais'])
     expect(r.podeAcessarSabores).toBe(false)
     expect(r.podeAcessarAdicionais).toBe(false)
+  })
+
+  it('desligar Complementos esconde o cadastro de complementos (e só ele)', () => {
+    const r = aplicarModulos(TUDO, TODOS_MODULOS.filter((m) => m !== 'complementos'))
+    expect(r.podeAcessarComplementos).toBe(false)
+    expect(r.podeAcessarProdutos).toBe(true)
   })
 
   it('desligar Comandas corta comandas e histórico de comandas', () => {

@@ -3,6 +3,7 @@ import { chaveLocalDoEstabelecimento } from "@/services/tenant"
 import type { TipoVenda } from "@/services/lojaOnlineService"
 import { chaveMontagem, type MontagemPizza } from "@/features/pizzaria/montagem"
 import { chaveCombo, type EntradaCombo } from "@/features/pizzaria/combos"
+import { chaveComplementos, type EntradaComplementos } from "@/features/complementos/complementos"
 
 export interface ItemCarrinhoCatalogo {
   produtoId: string
@@ -13,12 +14,14 @@ export interface ItemCarrinhoCatalogo {
   pizza?: MontagemPizza | null
   /** Combo fechado montado (módulo Pizzaria); preço fixo conferido no servidor */
   combo?: EntradaCombo | null
+  /** Complementos e observação do item (módulo Complementos); valor conferido no servidor */
+  complementos?: EntradaComplementos | null
 }
 
-export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId"> & { pizza?: MontagemPizza | null; combo?: EntradaCombo | null }) =>
+export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId"> & { pizza?: MontagemPizza | null; combo?: EntradaCombo | null; complementos?: EntradaComplementos | null }) =>
   item.pizza ? `${item.produtoId}:pizza:${chaveMontagem(item.pizza)}`
     : item.combo ? `${item.produtoId}:combo:${chaveCombo(item.combo)}`
-    : `${item.produtoId}:${item.varianteId ?? ""}`
+    : `${item.produtoId}:${item.varianteId ?? ""}${item.complementos ? `:compl:${chaveComplementos(item.complementos)}` : ""}`
 
 function ler<T>(chave: string, padrao: T): T {
   try {

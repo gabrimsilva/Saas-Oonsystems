@@ -50,6 +50,9 @@ import type { EntradaCombo } from '@/features/pizzaria/combos'
 import { detalhesPizza, detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 import type { MontagemPizza } from '@/features/pizzaria/montagem'
 import { itensParaEstoque } from '@/features/pizzaria/itemPizza'
+import EscolherComplementosModal from '@/features/complementos/EscolherComplementosModal'
+import { precificarComplementos, useComplementosVenda, type ComplementosDoItem } from '@/features/complementos/complementosService'
+import type { EntradaComplementos } from '@/features/complementos/complementos'
 
 interface ItemComanda {
   id: string
@@ -70,6 +73,8 @@ interface ItemComanda {
   pizza?: PizzaDoItem
   /** Combo fechado (módulo Pizzaria): cópia com o preço oficial do banco */
   combo?: ComboDoItem
+  /** Complementos escolhidos (módulo Complementos): valor oficial do banco */
+  complementos?: ComplementosDoItem
 }
 
 interface Comanda {
@@ -101,6 +106,9 @@ export default function Comandas() {
   const [montandoCombo, setMontandoCombo] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: EntradaCombo } | null>(null)
   const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
   const [precificandoPizza, setPrecificandoPizza] = useState(false)
+  // Complementos (módulo opcional): produtos com grupos abrem a escolha
+  const { mapa: complementosPorProduto } = useComplementosVenda()
+  const [escolhendo, setEscolhendo] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: EntradaComplementos; quantidade?: number } | null>(null)
   const [categorias, setCategorias] = useState<CategoriaSupabase[]>([])
   const [categoriaAtiva, setCategoriaAtiva] = useState('todos')
   const [searchTerm, setSearchTerm] = useState('')
@@ -238,7 +246,32 @@ export default function Comandas() {
     toast.success(itemId ? 'Pizza atualizada' : 'Pizza adicionada à comanda!')
   }
 
+  /** Coloca (ou troca, ao editar) o produto com complementos na comanda selecionada */
+  const salvarComplementosNaComanda = (produto: ProdutoPDV, complementos: ComplementosDoItem, quantidade: number, itemId?: string) => {
+    const unitario = Math.round((Number(produto.preco_promocional || produto.preco) + complementos.adicional_unitario) * 100) / 100
+    const item: ItemComanda = {
+      id: itemId ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+      produto,
+      quantidade,
+      precoUnitario: unitario,
+      precoTotal: Math.round(unitario * quantidade * 100) / 100,
+      complementos,
+    }
+    setComandas(prev => prev.map(comanda => {
+      if (comanda.numero !== comandaSelecionada) return comanda
+      const novosItens = itemId ? comanda.itens.map(i => (i.id === itemId ? item : i)) : [...comanda.itens, item]
+      return { ...comanda, itens: novosItens, total: calcularTotalComanda(novosItens), aberta: true }
+    }))
+    toast.success(itemId ? 'Item atualizado' : 'Produto adicionado à comanda!')
+  }
+
   const editarPizzaDaComanda = (item: ItemComanda) => {
+    if (item.complementos) {
+      if (!complementosPorProduto?.[item.produto.id]?.length) return toast.error('Este produto não tem mais complementos')
+      const { produto_id: _p, ...inicial } = item.complementos.entrada
+      setEscolhendo({ produto: item.produto, itemId: item.id, inicial, quantidade: item.quantidade })
+      return
+    }
     if (item.combo) {
       const produto = produtosComPizza.find(p => p.id === item.combo!.combo.id)
       if (!produto) return toast.error('Este combo não está mais à venda')
@@ -274,6 +307,11 @@ export default function Comandas() {
       setMontandoCombo({ produto })
       return
     }
+    // Complementos (módulo opcional): produto com grupos abre a escolha
+    if (complementosPorProduto?.[produto.id]?.length) {
+      setEscolhendo({ produto })
+      return
+    }
 
     // PRIMEIRO: Verificar se produto tem variantes de estoque
     try {
@@ -305,7 +343,8 @@ export default function Comandas() {
             !item.tamanhoSelecionado &&
             (!item.adicionaisSelecionados || item.adicionaisSelecionados.length === 0) &&
             !item.observacoes &&
-            !item.variantId
+            !item.variantId &&
+            !item.pizza && !item.combo && !item.complementos
           )
 
           if (itemExistente) {
@@ -1391,6 +1430,29 @@ export default function Comandas() {
       </div>
 
       {/* Modal de Seleção de Variante */}
+      {/* Escolha de complementos (módulo Complementos) */}
+      {escolhendo && (
+        <EscolherComplementosModal
+          produto={{ id: escolhendo.produto.id, nome: escolhendo.produto.nome, preco: Number(escolhendo.produto.preco_promocional || escolhendo.produto.preco), imagem: escolhendo.produto.imagem_path || null }}
+          grupos={complementosPorProduto?.[escolhendo.produto.id] ?? []}
+          inicial={escolhendo.inicial}
+          quantidadeInicial={escolhendo.quantidade}
+          rotuloConfirmar={escolhendo.itemId ? 'Salvar alterações' : 'Adicionar à comanda'}
+          onFechar={() => setEscolhendo(null)}
+          onConfirmar={async (entrada, quantidade) => {
+            const { produto, itemId } = escolhendo
+            try {
+              const anterior = itemId ? comandaAtual?.itens.find(i => i.id === itemId) : undefined
+              const bloco = await precificarComplementos(produto.id, entrada, quantidade, anterior?.complementos?.uid)
+              salvarComplementosNaComanda(produto, bloco, quantidade, itemId)
+              setEscolhendo(null)
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Não foi possível conferir os complementos')
+            }
+          }}
+        />
+      )}
+
       {/* Montagem de combo fechado (módulo Pizzaria) */}
       {montandoCombo && combos.find(c => c.id === montandoCombo.produto.id) && (
         <MontarComboModal
@@ -1761,7 +1823,7 @@ function DetalhesPizzaComanda({ item, onEditar }: { item: ItemComanda; onEditar?
       ))}
       {onEditar && (
         <button type="button" onClick={() => onEditar(item)} className="text-xs font-medium text-primary hover:underline">
-          {item.combo ? 'Editar combo' : 'Editar pizza'}
+          {item.combo ? 'Editar combo' : item.complementos ? 'Editar complementos' : 'Editar pizza'}
         </button>
       )}
     </>
