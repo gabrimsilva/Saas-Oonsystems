@@ -11,6 +11,7 @@
 
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { CardapioPizza, MontagemPizza } from '@/features/pizzaria/montagem'
+import { normalizarConfigDelivery, type Atendimento, type ConfigDeliveryPublica, type EnderecoCheckout } from '@/features/delivery/delivery'
 import { supabase } from '@/lib/supabase'
 import { tenantId } from './tenant'
 import type { ResumoPedidoWhatsApp } from '@/components/catalogo/whatsappPedido'
@@ -57,6 +58,10 @@ export interface NovoPedidoCatalogo {
   cliente: { nome: string; telefone: string; email?: string }
   itens: Array<{ produto_id: string; variante_id?: string | null; quantidade: number; pizza?: MontagemPizza | null }>
   observacoes?: string
+  /** Delivery (módulo do Food): o servidor confere tudo */
+  atendimento?: Atendimento
+  endereco?: EnderecoCheckout
+  troco?: { precisa: boolean; valor: number }
 }
 
 export interface PedidoCriado {
@@ -84,6 +89,12 @@ export interface StatusPedidoCatalogo {
   criado_em: string
   /** detalhes: linhas da pizza montada (tamanho, sabores, borda...) */
   itens: Array<{ nome: string; quantidade: number; preco_unitario: number; subtotal: number; detalhes?: string[] }>
+  /** Delivery: entrega ou retirada, taxa e previsão (só o bairro do endereço) */
+  entrega?: boolean
+  subtotal?: number
+  taxa_entrega?: number
+  previsao?: string | null
+  bairro?: string | null
   checkout_url: string | null
 }
 
@@ -158,6 +169,16 @@ export const lojaOnlineService = {
       ...(data as ConfigCatalogoPublica),
       atacado_pedido_minimo: Number((data as ConfigCatalogoPublica).atacado_pedido_minimo) || 0
     }
+  },
+
+  /** Delivery da loja (módulo do Food); null = checkout só com retirada, como sempre */
+  async buscarDelivery(estabelecimentoId: string): Promise<ConfigDeliveryPublica | null> {
+    const { data, error } = await supabase.rpc('catalogo_delivery', { p_estabelecimento_id: estabelecimentoId })
+    if (error) {
+      console.error('Erro ao carregar o delivery da loja:', error)
+      return null
+    }
+    return normalizarConfigDelivery(data)
   },
 
   /** Cardápio de pizza (módulo Pizzaria); null se a loja não tem o módulo */

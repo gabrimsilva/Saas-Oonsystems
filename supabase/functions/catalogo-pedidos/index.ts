@@ -19,8 +19,11 @@ import {
   ErroCliente,
   formasAceitas,
   formatarTelefone,
+  conferirTroco,
   precoCatalogo,
+  resolverAtendimento,
   UUID_RE,
+  type ConfigDelivery,
   validarEntradaCriar,
   type ConfigPublica,
   type FormaOnline,
@@ -74,7 +77,12 @@ async function vincularCliente(
   telefone: string,
   email: string,
   total: number,
+  endereco: { cep: string | null; rua: string; numero: string; bairro: string; cidade: string; uf: string; complemento: string | null } | null = null,
 ): Promise<string | null> {
+  // Entrega: o endereço do pedido vira o endereço do cadastro do cliente
+  const dadosEndereco = endereco
+    ? { cep: endereco.cep, endereco: endereco.rua, numero: endereco.numero, bairro: endereco.bairro, cidade: endereco.cidade, estado: endereco.uf, complemento: endereco.complemento }
+    : {}
   try {
     const [primeiroNome, ...resto] = nome.split(' ')
     const { data: existente } = await db
@@ -92,6 +100,7 @@ async function vincularCliente(
           total_pedidos: (Number(existente.total_pedidos) || 0) + 1,
           valor_total_gasto: centavos((Number(existente.valor_total_gasto) || 0) + total),
           ultimo_pedido_em: new Date().toISOString(),
+          ...dadosEndereco,
         })
         .eq('id', existente.id)
       return existente.id
@@ -108,6 +117,7 @@ async function vincularCliente(
         total_pedidos: 1,
         valor_total_gasto: total,
         ultimo_pedido_em: new Date().toISOString(),
+        ...dadosEndereco,
       })
       .select('id')
       .single()
@@ -324,12 +334,20 @@ async function criarPedido(req: Request, body: any) {
     throw new ErroCliente(`O pedido mínimo no atacado é de R$ ${pedidoMinimo.toFixed(2).replace('.', ',')}.`)
   }
 
+  // Delivery (módulo opcional): pausa, horário, entrega/retirada, endereço, taxa e mínimo
+  const { data: delivery, error: errDelivery } = await db.rpc('catalogo_delivery', { p_estabelecimento_id: entrada.estabelecimentoId })
+  if (errDelivery) throw errDelivery
+  const atendimento = resolverAtendimento((delivery ?? null) as ConfigDelivery | null, entrada, subtotal)
+  const total = centavos(subtotal + atendimento.taxa)
+  conferirTroco(entrada.troco, total)
+  const endereco = atendimento.endereco
+
   // Grava o pedido
   const { data: codigo, error: errCodigo } = await db.rpc('proximo_codigo_pedido_catalogo')
   if (errCodigo) throw errCodigo
   const [primeiroNome, ...resto] = entrada.nome.split(' ')
   const telefone = formatarTelefone(entrada.telefone)
-  const clienteId = await vincularCliente(db, entrada.estabelecimentoId, entrada.nome, telefone, entrada.email, subtotal)
+  const clienteId = await vincularCliente(db, entrada.estabelecimentoId, entrada.nome, telefone, entrada.email, total, endereco)
   const status = cfg.pagamento_online ? 'Aguardando pagamento' : 'Pedido criado'
 
   const { data: pedido, error: errPedido } = await db
@@ -345,17 +363,27 @@ async function criarPedido(req: Request, body: any) {
       cliente_sobrenome: resto.join(' '),
       cliente_telefone: telefone,
       cliente_email: entrada.email || null,
-      entrega_domicilio: false,
+      entrega_domicilio: atendimento.atendimento === 'entrega',
+      cliente_cep: endereco?.cep ?? null,
+      cliente_endereco: endereco?.rua ?? null,
+      cliente_numero: endereco?.numero ?? null,
+      cliente_bairro: endereco?.bairro ?? null,
+      cliente_cidade: endereco?.cidade ?? null,
+      cliente_estado: endereco?.uf ?? null,
+      cliente_complemento: endereco?.complemento ?? null,
+      cliente_referencia: endereco?.referencia ?? null,
       forma_pagamento: entrada.forma,
+      precisa_troco: entrada.troco.precisa,
+      valor_troco: entrada.troco.valor,
       subtotal,
-      taxa_entrega: 0,
+      taxa_entrega: atendimento.taxa,
       taxa_extra_km: 0,
-      total: subtotal,
+      total,
       desconto: 0,
       tipo_desconto: 'valor',
       itens: itensPedido,
       status,
-      previsao_entrega: 'Retirada no local',
+      previsao_entrega: atendimento.previsao,
       observacoes: entrada.observacoes,
       // null = pedido sem cobrança online (paga na retirada/entrega)
       mercado_pago_status: cfg.pagamento_online ? 'pending' : null,
@@ -390,6 +418,16 @@ async function criarPedido(req: Request, body: any) {
         total: Number(pedido.total),
         observacoes: entrada.observacoes,
         itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: i.pizza?.detalhes })),
+        // Linhas de entrega/retirada só para lojas com o módulo Delivery
+        ...(delivery ? {
+        entrega: atendimento.atendimento === 'entrega',
+        taxa_entrega: atendimento.taxa,
+        previsao: atendimento.previsao,
+        endereco: endereco
+          ? [`${endereco.rua}, ${endereco.numero}`, endereco.complemento, `${endereco.bairro} — ${endereco.cidade}/${endereco.uf}`, endereco.referencia ? `Ref.: ${endereco.referencia}` : null].filter(Boolean).join('\n')
+          : null,
+        troco_para: entrada.troco.precisa ? entrada.troco.valor : null,
+        } : {}),
       },
     })
   }
@@ -412,13 +450,19 @@ async function criarPedido(req: Request, body: any) {
         method: 'POST',
         headers: { 'X-Idempotency-Key': pedido.id },
         body: JSON.stringify({
-          items: itensPedido.map((i) => ({
-            id: i.produto_id,
-            title: i.produto.nome.slice(0, 250),
-            quantity: i.quantidade,
-            unit_price: i.preco_unitario,
-            currency_id: 'BRL',
-          })),
+          items: [
+            ...itensPedido.map((i) => ({
+              id: i.produto_id,
+              title: i.produto.nome.slice(0, 250),
+              quantity: i.quantidade,
+              unit_price: i.preco_unitario,
+              currency_id: 'BRL',
+            })),
+            // Taxa de entrega cobrada junto (o total do Mercado Pago = total do pedido)
+            ...(atendimento.taxa > 0
+              ? [{ id: 'taxa-entrega', title: 'Taxa de entrega', quantity: 1, unit_price: atendimento.taxa, currency_id: 'BRL' }]
+              : []),
+          ],
           payer: {
             name: primeiroNome,
             surname: resto.join(' ') || undefined,
@@ -608,6 +652,12 @@ async function confirmarPedido(body: any) {
       subtotal: i.subtotal,
       detalhes: i.pizza?.detalhes,
     })),
+    // Atendimento (sem dados pessoais além do bairro)
+    entrega: !!pedido.entrega_domicilio,
+    subtotal: Number(pedido.subtotal),
+    taxa_entrega: Number(pedido.taxa_entrega) || 0,
+    previsao: pedido.previsao_entrega ?? null,
+    bairro: pedido.entrega_domicilio ? pedido.cliente_bairro ?? null : null,
     checkout_url: checkoutUrl,
   })
 }

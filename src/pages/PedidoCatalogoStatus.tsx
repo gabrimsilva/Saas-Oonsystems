@@ -11,6 +11,7 @@ import {
   linkWhatsAppLoja,
   montarMensagemPedido
 } from "@/components/catalogo/whatsappPedido"
+import { etapaAtual, etapasDo, pedidoConcluido } from "@/features/delivery/acompanhamento"
 
 const INTERVALO_MS = 5000
 const MAX_TENTATIVAS = 36 // ~3 minutos aguardando o PIX / aprovação
@@ -58,6 +59,9 @@ export default function PedidoCatalogoStatus() {
       tentativas.current += 1
       if (ativo && dados && situacaoDo(dados) === "aguardando" && tentativas.current < MAX_TENTATIVAS) {
         timer = setTimeout(ciclo, INTERVALO_MS)
+      } else if (ativo && dados && situacaoDo(dados) !== "aguardando" && !pedidoConcluido(dados.status_pedido, dados.cancelado) && tentativas.current < 400) {
+        // Acompanha as etapas (preparo, saiu para entrega...) sem pesar no servidor
+        timer = setTimeout(ciclo, 30000)
       }
     }
     ciclo()
@@ -146,6 +150,11 @@ export default function PedidoCatalogoStatus() {
           </p>
         </div>
 
+        {/* Etapas do pedido (some enquanto aguarda pagamento ou se cancelado) */}
+        {!pedido.cancelado && etapaAtual(pedido.status_pedido, !!pedido.entrega) >= 0 && (
+          <TrilhaDoPedido status={pedido.status_pedido} entrega={!!pedido.entrega} previsao={pedido.previsao ?? null} bairro={pedido.bairro ?? null} />
+        )}
+
         <ul className="divide-y divide-border">
           {pedido.itens.map((item, i) => (
             <li key={i} className="flex justify-between gap-4 px-6 py-3 text-sm">
@@ -160,6 +169,12 @@ export default function PedidoCatalogoStatus() {
           ))}
         </ul>
 
+        {!!pedido.taxa_entrega && pedido.taxa_entrega > 0 && (
+          <div className="px-6 pt-3 text-sm flex justify-between text-muted-foreground">
+            <span>Taxa de entrega</span>
+            <span className="tabular-nums">{formatarReais(pedido.taxa_entrega)}</span>
+          </div>
+        )}
         <div className="px-6 py-4 bg-muted/50 flex justify-between items-baseline">
           <span className="text-muted-foreground">Total</span>
           <span className="text-xl font-bold text-foreground tabular-nums">{formatarReais(pedido.total)}</span>
@@ -200,5 +215,32 @@ export default function PedidoCatalogoStatus() {
         </div>
       </main>
     </div>
+  )
+}
+
+
+/** Trilha de etapas: entrega (5) ou retirada (4) */
+function TrilhaDoPedido({ status, entrega, previsao, bairro }: { status: string; entrega: boolean; previsao: string | null; bairro: string | null }) {
+  const etapas = etapasDo(entrega)
+  const atual = etapaAtual(status, entrega)
+  return (
+    <section aria-label="Andamento do pedido" className="px-6 py-4 border-b border-border">
+      <p className="mb-3 text-sm text-muted-foreground">
+        {entrega ? `Entrega${bairro ? ` em ${bairro}` : ""}` : "Retirada no local"}
+        {previsao && atual < etapas.length - 1 ? ` · ${previsao.replace(/^(Entrega|Retirada) /, "")}` : ""}
+      </p>
+      <ol className="space-y-2">
+        {etapas.map((e, i) => (
+          <li key={e.id} className="flex items-center gap-3 text-sm" aria-current={i === atual ? "step" : undefined}>
+            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+              i < atual ? "bg-success text-white" : i === atual ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            }`}>
+              {i < atual ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+            </span>
+            <span className={i === atual ? "font-semibold text-foreground" : i < atual ? "text-foreground" : "text-muted-foreground"}>{e.titulo}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }

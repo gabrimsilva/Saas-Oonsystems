@@ -265,6 +265,8 @@ export interface PedidoSupabase {
   cliente_endereco?: string
   cliente_numero?: string
   cliente_complemento?: string
+  /** Ponto de referência do endereço de entrega (delivery) */
+  cliente_referencia?: string | null
   cliente_bairro?: string
   cliente_cidade?: string
   cliente_estado?: string

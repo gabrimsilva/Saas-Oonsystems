@@ -5,6 +5,7 @@
  */
 
 import {
+  Bike,
   CircleDashed,
   LayoutGrid,
   Pizza,
@@ -130,6 +131,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
           { id: 'configuracoes-gerais', titulo: 'Informações gerais', icone: Info },
           { id: 'configuracoes-tema', titulo: 'Tema do sistema', icone: SwatchBook },
           { id: 'configuracoes-horario', titulo: 'Horários', icone: Clock },
+          { id: 'configuracoes-delivery', titulo: 'Delivery', icone: Bike },
           { id: 'configuracoes-pagamento', titulo: 'Pagamentos', icone: CreditCard },
           { id: 'configuracoes-visuais', titulo: 'Aparência', icone: Palette },
           { id: 'configuracoes-impressao', titulo: 'Impressão', icone: Printer },

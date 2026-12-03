@@ -39,6 +39,8 @@ export interface Permissoes {
   podeAcessarMetricas: boolean
   /** Cadastros da Pizzaria (só administradores, com o módulo ligado) */
   podeAcessarPizzaria: boolean
+  /** Configurações › Delivery (só administradores, com o módulo ligado) */
+  podeAcessarDelivery: boolean
 }
 
 /**
@@ -65,6 +67,7 @@ const getPermissoesPorFuncao = (funcao: Funcao): Permissoes => {
     podeAcessarConfiguracoes: false,
     podeAcessarMetricas: false,
     podeAcessarPizzaria: false,
+    podeAcessarDelivery: false,
   }
 
   switch (funcao) {
@@ -124,6 +127,7 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarConfiguracoes: false,
     podeAcessarMetricas: true,
     podeAcessarPizzaria: false,
+    podeAcessarDelivery: false,
   }
 
   if (perfil === 'operador') {
@@ -141,6 +145,7 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarMetricas: true,
     // Cadastros da Pizzaria (o módulo do cliente ainda é aplicado por cima)
     podeAcessarPizzaria: true,
+    podeAcessarDelivery: true,
   }
 }
 
@@ -260,6 +265,7 @@ export function usePermissoes() {
             podeAcessarConfiguracoes: true,
             podeAcessarMetricas: true,
             podeAcessarPizzaria: false,
+            podeAcessarDelivery: false,
           })
           return
         }
@@ -394,6 +400,10 @@ export function usePermissoes() {
     if (pagina === 'meu-plano') {
       return perfil === 'administrador_geral'
     }
+    // Delivery: configuração só para administradores, com o módulo ligado
+    if (pagina === 'configuracoes-delivery') {
+      return permissoes.podeAcessarDelivery
+    }
     // Pizzaria: cadastros só para administradores, com o módulo ligado
     if (pagina.startsWith('pizzaria-')) {
       return permissoes.podeAcessarPizzaria
@@ -423,6 +433,7 @@ export function usePermissoes() {
     permissoes.podeAcessarConfiguracoes,
     permissoes.podeAcessarMetricas,
     permissoes.podeAcessarPizzaria,
+    permissoes.podeAcessarDelivery,
     perfil,
   ])
 

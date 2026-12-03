@@ -346,6 +346,12 @@ export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragg
                             {pedido.cliente_complemento && ` - ${pedido.cliente_complemento}`}
                           </span>
                         </div>
+                        {(pedido as { cliente_referencia?: string | null }).cliente_referencia && (
+                          <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-2 break-words">
+                            <span className="text-muted-foreground font-medium">Referência:</span>
+                            <span className="font-medium text-foreground">{(pedido as { cliente_referencia?: string | null }).cliente_referencia}</span>
+                          </div>
+                        )}
                         {pedido.cliente_bairro && (
                           <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[120px_minmax(0,1fr)] gap-2 break-words">
                             <span className="text-muted-foreground font-medium">Bairro:</span>

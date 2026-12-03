@@ -9,7 +9,7 @@ RewriteRule . /index.html [L]
 # Security headers
 #  - Scripts só do próprio site (o QZ Tray é servido de /vendor, versão fixa):
 #    sem 'unsafe-inline'/'unsafe-eval' nem CDN externo.
-#  - connect-src: Supabase e o QZ Tray instalado no computador (localhost).
+#  - connect-src: Supabase, o QZ Tray instalado no computador (localhost) e o ViaCEP (endereço pelo CEP no cardápio).
 #  - HSTS: o navegador passa a usar sempre HTTPS neste domínio.
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options nosniff
@@ -18,7 +18,7 @@ RewriteRule . /index.html [L]
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Strict-Transport-Security "max-age=31536000"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co wss://localhost:* ws://localhost:* wss://localhost.qz.io:* ws://localhost.qz.io:*; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br wss://localhost:* ws://localhost:* wss://localhost.qz.io:* ws://localhost.qz.io:*; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 </IfModule>
 
 # Cache de assets com hash (longa duração) e HTML sem cache

@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from 'jsr:@std/assert@1'
-import { ErroCliente, formasAceitas, formatarTelefone, precoCatalogo, validarEntradaCriar } from './regras.ts'
+import { conferirTroco, ErroCliente, formasAceitas, formatarTelefone, precoCatalogo, resolverAtendimento, validarEntradaCriar, type ConfigDelivery } from './regras.ts'
 
 const ESTAB = '11111111-1111-4111-8111-111111111111'
 const PROD = '22222222-2222-4222-8222-222222222222'
@@ -136,4 +136,64 @@ Deno.test('pizza: recusa formato inválido (o preço nunca vem do navegador)', (
   // Campos de preço enviados são ignorados
   const e = validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1], preco: 0.01, preco_unitario: 0.01 }))
   assertEquals(Object.keys(e.itens[0].pizza!).sort(), ['adicionais', 'borda_id', 'observacoes', 'removidos', 'sabores', 'tamanho_id'])
+})
+
+
+// ---------------------------------------------------------------- delivery
+const BAIRRO = '77777777-7777-4777-8777-777777777777'
+const cfgDelivery = (p: Partial<ConfigDelivery> = {}): ConfigDelivery => ({
+  aceita_entrega: true, aceita_retirada: true, tipo_taxa: 'fixa', taxa_fixa: 7, pedido_minimo_entrega: 30,
+  previsao_entrega_min: 45, previsao_retirada_min: 20, bloquear_fora_horario: true, pausado: false, mensagem_pausa: null,
+  aberto_agora: true, bairros: [{ id: BAIRRO, nome: 'Centro', taxa: '5.50' }], ...p,
+})
+const end = { cep: '80000000', rua: 'Rua A', numero: '10', bairro: 'centro', bairro_id: BAIRRO, cidade: 'Curitiba', uf: 'PR', complemento: null, referencia: 'Portão azul' }
+
+Deno.test('delivery: sem o módulo, tudo é retirada sem taxa (como hoje)', () => {
+  const r = resolverAtendimento(null, { atendimento: 'entrega', endereco: end }, 10)
+  assertEquals(r, { atendimento: 'retirada', taxa: 0, previsao: 'Retirada no local', endereco: null })
+  // E o formulário antigo (sem atendimento) continua válido
+  const e = validarEntradaCriar(base())
+  assertEquals(e.atendimento, 'retirada')
+  assertEquals(e.endereco, null)
+})
+
+Deno.test('delivery: taxa fixa, previsão e pedido mínimo', () => {
+  const r = resolverAtendimento(cfgDelivery(), { atendimento: 'entrega', endereco: end }, 40)
+  assertEquals(r.taxa, 7)
+  assertEquals(r.previsao, 'Entrega em até 45 min')
+  assertThrows(() => resolverAtendimento(cfgDelivery(), { atendimento: 'entrega', endereco: end }, 29.99), ErroCliente, 'pedido mínimo')
+  // Retirada não tem mínimo nem taxa
+  assertEquals(resolverAtendimento(cfgDelivery(), { atendimento: 'retirada', endereco: null }, 5).taxa, 0)
+})
+
+Deno.test('delivery: taxa por bairro usa o bairro e o nome da loja; bairro fora da lista é recusado', () => {
+  const r = resolverAtendimento(cfgDelivery({ tipo_taxa: 'bairro' }), { atendimento: 'entrega', endereco: end }, 40)
+  assertEquals(r.taxa, 5.5)
+  assertEquals(r.endereco?.bairro, 'Centro')
+  assertThrows(() => resolverAtendimento(cfgDelivery({ tipo_taxa: 'bairro' }), { atendimento: 'entrega', endereco: { ...end, bairro_id: null } }, 40), ErroCliente, 'bairros atendidos')
+})
+
+Deno.test('delivery: endereço incompleto, modalidade desligada, loja fechada ou pausada', () => {
+  assertThrows(() => resolverAtendimento(cfgDelivery(), { atendimento: 'entrega', endereco: { ...end, numero: '' } }, 40), ErroCliente, 'número')
+  assertThrows(() => resolverAtendimento(cfgDelivery(), { atendimento: 'entrega', endereco: null }, 40), ErroCliente, 'endereço')
+  assertThrows(() => resolverAtendimento(cfgDelivery({ aceita_entrega: false }), { atendimento: 'entrega', endereco: end }, 40), ErroCliente, 'não faz entregas')
+  assertThrows(() => resolverAtendimento(cfgDelivery({ aceita_retirada: false }), { atendimento: 'retirada', endereco: null }, 40), ErroCliente, 'retirada')
+  assertThrows(() => resolverAtendimento(cfgDelivery({ aberto_agora: false }), { atendimento: 'retirada', endereco: null }, 40), ErroCliente, 'fechada')
+  // Fora do horário sem bloqueio: aceita
+  assertEquals(resolverAtendimento(cfgDelivery({ aberto_agora: false, bloquear_fora_horario: false }), { atendimento: 'retirada', endereco: null }, 40).atendimento, 'retirada')
+  assertThrows(() => resolverAtendimento(cfgDelivery({ pausado: true, mensagem_pausa: 'Voltamos às 19h' }), { atendimento: 'retirada', endereco: null }, 40), ErroCliente, 'Voltamos às 19h')
+})
+
+Deno.test('delivery: troco só em dinheiro e precisa cobrir o total', () => {
+  const comTroco = validarEntradaCriar({ ...base(), forma_pagamento: 'dinheiro', troco: { precisa: true, valor: 50 } })
+  assertEquals(comTroco.troco, { precisa: true, valor: 50 })
+  assertEquals(validarEntradaCriar({ ...base(), forma_pagamento: 'pix', troco: { precisa: true, valor: 50 } }).troco.precisa, false)
+  assertThrows(() => validarEntradaCriar({ ...base(), forma_pagamento: 'dinheiro', troco: { precisa: true } }), ErroCliente, 'troco')
+  conferirTroco({ precisa: true, valor: 50 }, 50)
+  assertThrows(() => conferirTroco({ precisa: true, valor: 40 }, 47), ErroCliente, 'maior ou igual')
+})
+
+Deno.test('delivery: endereço com CEP ou UF inválidos é recusado', () => {
+  assertThrows(() => validarEntradaCriar({ ...base(), atendimento: 'entrega', endereco: { ...end, cep: '123' } }), ErroCliente, 'CEP')
+  assertThrows(() => validarEntradaCriar({ ...base(), atendimento: 'entrega', endereco: { ...end, uf: 'Paraná' } }), ErroCliente, 'UF')
 })

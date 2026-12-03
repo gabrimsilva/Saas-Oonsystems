@@ -27,6 +27,7 @@ import { Info, Package, ShoppingCart } from "lucide-react"
 import { chaveTelefoneLoja } from '@/services/tenant'
 import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
 import { precoAPartirDe, precoDaMontagem, type CardapioPizza, type MontagemPizza } from '@/features/pizzaria/montagem'
+import type { ConfigDeliveryPublica } from '@/features/delivery/delivery'
 
 const FORMAS_NA_ENTREGA: FormaPagamentoPedido[] = ['pix', 'dinheiro', 'cartao_debito', 'cartao_credito']
 
@@ -76,6 +77,8 @@ export default function CatalogoPage() {
   const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoCatalogo | null>(null)
   // Pizzaria (módulo opcional): cardápio de pizzas e a pizza sendo montada/editada
   const [cardapioPizza, setCardapioPizza] = useState<CardapioPizza | null>(null)
+  // Delivery (módulo do Food): entrega/retirada, taxa, horário
+  const [delivery, setDelivery] = useState<ConfigDeliveryPublica | null>(null)
   const [montando, setMontando] = useState<{ produto: ProdutoCatalogo; inicial?: { montagem: MontagemPizza; quantidade: number }; chave?: string } | null>(null)
 
   // Carregar dados iniciais
@@ -91,7 +94,7 @@ export default function CatalogoPage() {
 
       // O visitante enxerga produtos e categorias de todas as lojas: filtrar
       // sempre pela loja do slug.
-      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio] = await Promise.all([
+      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery] = await Promise.all([
         // Colunas explícitas: o visitante não tem acesso ao custo
         supabase
           .from('produtos')
@@ -121,7 +124,8 @@ export default function CatalogoPage() {
         ]),
         // "Mais vendidos": só a quantidade vendida por produto desta loja
         supabase.rpc('catalogo_mais_vendidos', { p_estabelecimento_id: estabId }),
-        lojaOnlineService.buscarCardapioPizza(estabId)
+        lojaOnlineService.buscarCardapioPizza(estabId),
+        lojaOnlineService.buscarDelivery(estabId)
       ])
 
       if (produtosResult.error) throw produtosResult.error
@@ -189,6 +193,7 @@ export default function CatalogoPage() {
       })
 
       setCardapioPizza(cardapio)
+      setDelivery(configDelivery)
       setProdutos(produtosCatalogo)
       setCategorias(categoriasResult.data || [])
       setLojaConfig(configLoja)
@@ -518,6 +523,7 @@ export default function CatalogoPage() {
             itens={carrinho.itens}
             produtos={produtosPorId}
             cardapioPizza={cardapioPizza}
+            delivery={delivery}
             onEditarPizza={(chave, item) => {
               const produto = produtosPorId.get(item.produtoId)
               if (!produto || !item.pizza) return

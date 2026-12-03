@@ -138,6 +138,7 @@ export default function Pedidos() {
             cliente_endereco: pedido.cliente_endereco,
             cliente_numero: pedido.cliente_numero,
             cliente_complemento: pedido.cliente_complemento,
+            cliente_referencia: (pedido as { cliente_referencia?: string | null }).cliente_referencia ?? null,
             cliente_bairro: pedido.cliente_bairro,
             cliente_cidade: pedido.cliente_cidade,
             cliente_estado: pedido.cliente_estado,

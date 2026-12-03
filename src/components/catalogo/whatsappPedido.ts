@@ -19,6 +19,12 @@ export interface ResumoPedidoWhatsApp {
   total: number
   observacoes?: string | null
   itens: Array<{ nome: string; quantidade: number; subtotal: number; detalhes?: string[] }>
+  /** Delivery (módulo do Food) */
+  entrega?: boolean
+  taxa_entrega?: number
+  previsao?: string | null
+  endereco?: string | null
+  troco_para?: number | null
 }
 
 /** Mensagem com o resumo do pedido que o cliente envia para a loja */
@@ -34,8 +40,17 @@ export function montarMensagemPedido(pedido: ResumoPedidoWhatsApp): string {
       ...(i.detalhes ?? []).map(d => `   ${d}`),
     ]),
     "",
+    ...(pedido.entrega !== undefined
+      ? [
+          `*${pedido.entrega ? "Entrega" : "Retirada no local"}*${pedido.previsao ? ` · ${pedido.previsao}` : ""}`,
+          ...(pedido.entrega && pedido.endereco ? [pedido.endereco] : []),
+          ...(pedido.entrega ? [`*Taxa de entrega:* ${pedido.taxa_entrega ? formatarReais(pedido.taxa_entrega) : "grátis"}`] : []),
+          "",
+        ]
+      : []),
     `*Total:* ${formatarReais(pedido.total)}`,
     `*Pagamento:* ${forma}${pedido.pagamento_online ? " (pago online)" : " (na retirada/entrega)"}`,
+    ...(pedido.troco_para ? [`*Troco para:* ${formatarReais(pedido.troco_para)}`] : []),
     ...(pedido.observacoes ? [`*Observações:* ${pedido.observacoes}`] : []),
   ]
   return linhas.join("\n")

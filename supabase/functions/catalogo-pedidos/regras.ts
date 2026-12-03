@@ -29,6 +29,72 @@ export class ErroCliente extends Error {
 
 export const centavos = (v: number) => Math.round(v * 100) / 100
 
+// ---------------------------------------------------------------- delivery
+export type Atendimento = 'entrega' | 'retirada'
+
+/** Endereço informado no checkout (o servidor decide se é obrigatório) */
+export interface EnderecoEntrada {
+  cep: string | null
+  rua: string
+  numero: string
+  bairro: string
+  /** Bairro escolhido da lista da loja (taxa por bairro) */
+  bairro_id: string | null
+  cidade: string
+  uf: string
+  complemento: string | null
+  referencia: string | null
+}
+
+const texto = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
+
+export function validarEndereco(bruto: any): EnderecoEntrada | null {
+  if (!bruto || typeof bruto !== 'object') return null
+  const cep = String(bruto.cep ?? '').replace(/\D/g, '')
+  if (cep && cep.length !== 8) throw new ErroCliente('CEP inválido.')
+  const uf = String(bruto.uf ?? '').trim().toUpperCase()
+  if (uf && !/^[A-Z]{2}$/.test(uf)) throw new ErroCliente('Estado (UF) inválido.')
+  const bairroId = bruto.bairro_id ? String(bruto.bairro_id) : null
+  if (bairroId && !UUID_RE.test(bairroId)) throw new ErroCliente('Bairro inválido.')
+  return {
+    cep: cep || null,
+    rua: texto(bruto.rua, 150),
+    numero: texto(bruto.numero, 20),
+    bairro: texto(bruto.bairro, 80),
+    bairro_id: bairroId,
+    cidade: texto(bruto.cidade, 80),
+    uf,
+    complemento: texto(bruto.complemento, 100) || null,
+    referencia: texto(bruto.referencia, 200) || null,
+  }
+}
+
+/** Endereço completo para entrega? Devolve o que falta ou null */
+export function faltaNoEndereco(e: EnderecoEntrada | null): string | null {
+  if (!e) return 'Informe o endereço de entrega.'
+  if (!e.rua) return 'Informe a rua.'
+  if (!e.numero) return 'Informe o número.'
+  if (!e.bairro && !e.bairro_id) return 'Informe o bairro.'
+  if (!e.cidade) return 'Informe a cidade.'
+  if (!e.uf) return 'Informe o estado (UF).'
+  return null
+}
+
+/** Troco: só em dinheiro; o valor tem de cobrir o total (conferido depois do total) */
+export function validarTroco(bruto: any): { precisa: boolean; valor: number | null } {
+  const precisa = !!bruto?.precisa
+  if (!precisa) return { precisa: false, valor: null }
+  const valor = Number(bruto?.valor)
+  if (!Number.isFinite(valor) || valor <= 0 || valor > 100000) throw new ErroCliente('Informe o valor para troco.')
+  return { precisa: true, valor: Math.round(valor * 100) / 100 }
+}
+
+/** Minutos → texto da previsão ("Entrega em até 40 min") */
+export function textoPrevisao(atendimento: Atendimento, minutos: number | null | undefined): string {
+  if (atendimento === 'retirada') return minutos ? `Retirada em até ${minutos} min` : 'Retirada no local'
+  return minutos ? `Entrega em até ${minutos} min` : 'Entrega no endereço'
+}
+
 /** Pizza montada (módulo Pizzaria): o preço é sempre calculado no banco */
 export interface PizzaEntrada {
   tamanho_id: string
@@ -132,7 +198,12 @@ export function validarEntradaCriar(body: any) {
     agrupados.set(chave, { produto_id: produtoId, variante_id: varianteId, quantidade, pizza })
   }
 
-  return { estabelecimentoId, tipoVenda, forma, nome, telefone, email, observacoes, itens: [...agrupados.values()] }
+  // Delivery: o servidor decide o que vale (sem o módulo, tudo é retirada)
+  const atendimento: Atendimento = body?.atendimento === 'entrega' ? 'entrega' : 'retirada'
+  const endereco = validarEndereco(body?.endereco)
+  const troco = forma === 'dinheiro' ? validarTroco(body?.troco) : { precisa: false, valor: null }
+
+  return { estabelecimentoId, tipoVenda, forma, nome, telefone, email, observacoes, itens: [...agrupados.values()], atendimento, endereco, troco }
 }
 
 type Num = number | string | null | undefined
@@ -178,4 +249,80 @@ export function formatarTelefone(digitos: string) {
   return d.length === 11
     ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
     : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+}
+
+/** Configuração pública de delivery (função catalogo_delivery); null = sem o módulo */
+export interface ConfigDelivery {
+  aceita_entrega: boolean
+  aceita_retirada: boolean
+  tipo_taxa: 'fixa' | 'bairro'
+  taxa_fixa: number | string
+  pedido_minimo_entrega: number | string
+  previsao_entrega_min: number | null
+  previsao_retirada_min: number | null
+  bloquear_fora_horario: boolean
+  pausado: boolean
+  mensagem_pausa: string | null
+  aberto_agora: boolean
+  bairros: Array<{ id: string; nome: string; taxa: number | string }>
+}
+
+export interface AtendimentoResolvido {
+  atendimento: Atendimento
+  taxa: number
+  previsao: string
+  endereco: EnderecoEntrada | null
+}
+
+/**
+ * Decide o atendimento do pedido com as regras da loja (servidor).
+ * Sem o módulo Delivery: retirada, sem taxa e sem endereço (como sempre foi).
+ */
+export function resolverAtendimento(
+  cfg: ConfigDelivery | null,
+  pedido: { atendimento: Atendimento; endereco: EnderecoEntrada | null },
+  subtotal: number,
+): AtendimentoResolvido {
+  if (!cfg) return { atendimento: 'retirada', taxa: 0, previsao: 'Retirada no local', endereco: null }
+
+  if (cfg.pausado) {
+    throw new ErroCliente(cfg.mensagem_pausa?.trim() || 'A loja pausou os pedidos por alguns minutos. Tente de novo em breve.', 409)
+  }
+  if (cfg.bloquear_fora_horario && !cfg.aberto_agora) {
+    throw new ErroCliente('A loja está fechada agora. Confira o horário de funcionamento.', 409)
+  }
+
+  if (pedido.atendimento === 'retirada') {
+    if (!cfg.aceita_retirada) throw new ErroCliente('Esta loja não faz retirada no local. Escolha entrega.')
+    return { atendimento: 'retirada', taxa: 0, previsao: textoPrevisao('retirada', cfg.previsao_retirada_min), endereco: null }
+  }
+
+  if (!cfg.aceita_entrega) throw new ErroCliente('Esta loja não faz entregas. Escolha retirada no local.')
+  const falta = faltaNoEndereco(pedido.endereco)
+  if (falta) throw new ErroCliente(falta)
+  const endereco = { ...pedido.endereco! }
+
+  let taxa: number
+  if (cfg.tipo_taxa === 'bairro') {
+    const bairro = cfg.bairros.find((b) => b.id === endereco.bairro_id)
+    if (!bairro) throw new ErroCliente('Escolha um dos bairros atendidos pela loja.')
+    endereco.bairro = bairro.nome // o nome que vale é o da loja
+    taxa = centavos(Number(bairro.taxa) || 0)
+  } else {
+    taxa = centavos(Number(cfg.taxa_fixa) || 0)
+  }
+
+  const minimo = Number(cfg.pedido_minimo_entrega) || 0
+  if (minimo > 0 && subtotal < minimo) {
+    throw new ErroCliente(`O pedido mínimo para entrega é de R$ ${minimo.toFixed(2).replace('.', ',')}.`)
+  }
+
+  return { atendimento: 'entrega', taxa, previsao: textoPrevisao('entrega', cfg.previsao_entrega_min), endereco }
+}
+
+/** Troco precisa cobrir o total a pagar */
+export function conferirTroco(troco: { precisa: boolean; valor: number | null }, total: number) {
+  if (troco.precisa && (troco.valor ?? 0) < total) {
+    throw new ErroCliente(`O valor para troco precisa ser maior ou igual ao total (R$ ${total.toFixed(2).replace('.', ',')}).`)
+  }
 }

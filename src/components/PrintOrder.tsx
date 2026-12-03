@@ -240,6 +240,7 @@ export default function PrintOrder({ pedido, compact = false }: PrintOrderProps)
     ${pedido.entrega_domicilio && pedido.cliente_endereco ? `
     <div class="info-row"><strong>Endereço:</strong> ${pedido.cliente_endereco}, ${pedido.cliente_numero}</div>
     ${pedido.cliente_complemento ? `<div class="info-row"><strong>Complemento:</strong> ${pedido.cliente_complemento}</div>` : ''}
+    ${(pedido as any).cliente_referencia ? `<div class="info-row"><strong>Referência:</strong> ${(pedido as any).cliente_referencia}</div>` : ''}
     ${pedido.cliente_bairro ? `<div class="info-row"><strong>Bairro:</strong> ${pedido.cliente_bairro}</div>` : ''}
     ${pedido.cliente_cidade ? `<div class="info-row"><strong>Cidade:</strong> ${pedido.cliente_cidade} - ${pedido.cliente_estado}</div>` : ''}
     ${pedido.cliente_cep ? `<div class="info-row"><strong>CEP:</strong> ${pedido.cliente_cep}</div>` : ''}
@@ -402,6 +403,7 @@ export default function PrintOrder({ pedido, compact = false }: PrintOrderProps)
     ${pedido.entrega_domicilio && pedido.cliente_endereco ? `
     <div class="info-row"><strong>Endereço:</strong> ${pedido.cliente_endereco}, ${pedido.cliente_numero}</div>
     ${pedido.cliente_complemento ? `<div class="info-row"><strong>Complemento:</strong> ${pedido.cliente_complemento}</div>` : ''}
+    ${(pedido as any).cliente_referencia ? `<div class="info-row"><strong>Referência:</strong> ${(pedido as any).cliente_referencia}</div>` : ''}
     ${pedido.cliente_bairro ? `<div class="info-row"><strong>Bairro:</strong> ${pedido.cliente_bairro}</div>` : ''}
     ${pedido.cliente_cidade ? `<div class="info-row"><strong>Cidade:</strong> ${pedido.cliente_cidade} - ${pedido.cliente_estado}</div>` : ''}
     ${pedido.cliente_cep ? `<div class="info-row"><strong>CEP:</strong> ${pedido.cliente_cep}</div>` : ''}

@@ -57,6 +57,7 @@ const Usuarios = lazyComRecarga(() => import("@/pages/Usuarios"))
 const Auditoria = lazyComRecarga(() => import("@/pages/Auditoria"))
 const MeuPlano = lazyComRecarga(() => import("@/pages/MeuPlano"))
 const Sugestoes = lazyComRecarga(() => import("@/pages/Sugestoes"))
+const ConfiguracoesDelivery = lazyComRecarga(() => import("@/features/delivery/ConfiguracoesDeliveryPage"))
 const PizzariaLinhas = lazyComRecarga(() => import("@/features/pizzaria/telas/LinhasPage"))
 const PizzariaTamanhos = lazyComRecarga(() => import("@/features/pizzaria/telas/TamanhosPage"))
 const PizzariaSabores = lazyComRecarga(() => import("@/features/pizzaria/telas/SaboresPage"))
@@ -334,6 +335,7 @@ function AdminSystem() {
           <Route path="/configuracoes" element={<Configuracoes initialPage="index" />} />
           <Route path="/configuracoes-gerais" element={<Configuracoes initialPage="gerais" />} />
           <Route path="/configuracoes-horario" element={<Configuracoes initialPage="horario" />} />
+          <Route path="/configuracoes-delivery" element={<ConfiguracoesDelivery />} />
           <Route path="/configuracoes-pagamento" element={<Configuracoes initialPage="pagamento" />} />
           <Route path="/configuracoes-visuais" element={<Configuracoes initialPage="visuais" />} />
           <Route path="/configuracoes-impressao" element={<Configuracoes initialPage="impressao" />} />
