@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useAvisoPedidoCliente } from "@/hooks/useAvisoPedidoCliente"
 import { ArrowLeft, Loader2, Package, Phone, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -81,7 +82,13 @@ export default function MeusPedidosCatalogo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estabelecimento])
 
-  // Atualiza sozinho enquanto houver pedido em andamento
+  // Tempo real: a loja mudou um pedido em andamento → busca de novo
+  useAvisoPedidoCliente(
+    pedidos.filter(p => !p.cancelado && p.status_pedido !== "Finalizado").map(p => p.pedido_id),
+    () => { if (buscado) buscar(buscado, true) },
+  )
+
+  // Reserva do tempo real: atualiza sozinho enquanto houver pedido em andamento
   useEffect(() => {
     if (!buscado) return
     const emAndamento = pedidos.some(p => !p.cancelado && p.status_pedido !== "Finalizado")

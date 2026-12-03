@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
+import { useAvisoPedidoCliente } from "@/hooks/useAvisoPedidoCliente"
 import { CheckCircle2, Clock, Loader2, XCircle, ArrowLeft, MessageCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { lojaOnlineService, type StatusPedidoCatalogo } from "@/services/lojaOnlineService"
@@ -70,6 +71,12 @@ export default function PedidoCatalogoStatus() {
       if (timer) clearTimeout(timer)
     }
   }, [consultar])
+
+  // Tempo real: a loja mudou o pedido → consulta na hora (o ciclo acima fica de reserva)
+  useAvisoPedidoCliente(
+    pedido && !pedidoConcluido(pedido.status_pedido, pedido.cancelado) ? [pedidoId] : [],
+    () => { void consultar() },
+  )
 
   const voltar = () => { window.location.href = estabelecimento ? `/${estabelecimento.slug}` : "/" }
 
