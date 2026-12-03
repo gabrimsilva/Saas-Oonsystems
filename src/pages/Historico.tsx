@@ -66,6 +66,7 @@ import { CarregandoPagina, CabecalhoPagina } from '@/components/ui/feedback'
 import { EstadoVazio } from '@/components/ui/feedback'
 import { dataParaUrl, lerDataUrl, lerFiltroUrl, useFiltrosNaUrl } from '@/hooks/useFiltrosNaUrl'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
+import { detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 
 interface PedidoHistorico {
   id: string
@@ -647,6 +648,7 @@ export default function Historico() {
       </div>
       ${detalhesCombo ? detalhesCombo : `
       ${categoria ? `<div class="item-sub"><strong>Categoria:</strong> ${categoria}</div>` : ''}
+      ${detalhesPizzaHTML(item)}
       ${item.tamanhoSelecionado ? `<div class="item-sub"><strong>Tamanho:</strong> ${item.tamanhoSelecionado.nome} (${item.tamanhoSelecionado.tamanho})</div>` : ''}
       ${item.saboresSelecionados && item.saboresSelecionados.length > 0 ? `<div class="item-sub"><strong>Sabores:</strong> ${item.saboresSelecionados.map((s: any) => s.nome).join(', ')}</div>` : ''}
       ${item.bordaSelecionada ? `<div class="item-sub"><strong>Borda:</strong> ${item.bordaSelecionada.nome}</div>` : ''}

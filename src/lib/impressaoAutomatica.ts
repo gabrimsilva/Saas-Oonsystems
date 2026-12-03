@@ -1,5 +1,6 @@
 import { configuracaoService, type PedidoSupabase } from '@/services'
 import { qzTrayService } from './qzTrayService'
+import { detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 
 /**
  * Serviço para gerenciar impressão automática de pedidos
@@ -311,6 +312,7 @@ export const impressaoAutomaticaService = {
         <div class="qty-name">${item.quantidade}x ${item.produto.nome}</div>
         <div class="price">R$ ${(item.produto.preco * item.quantidade).toFixed(2).replace('.', ',')}</div>
       </div>
+      ${detalhesPizzaHTML(item)}
       ${item.tamanhoSelecionado ? `<div class="item-sub"><strong>Tamanho:</strong> ${item.tamanhoSelecionado.nome} (${item.tamanhoSelecionado.tamanho})</div>` : ''}
       ${item.saboresSelecionados && item.saboresSelecionados.length > 0 ? `<div class="item-sub"><strong>Sabores:</strong> ${item.saboresSelecionados.map((s: any) => s.nome).join(', ')}</div>` : ''}
       ${item.bordaSelecionada ? `<div class="item-sub"><strong>Borda:</strong> ${item.bordaSelecionada.nome}</div>` : ''}

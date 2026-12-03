@@ -4,6 +4,7 @@ import { type CategoriaSupabase, type ComboSupabase } from "@/services"
 import toast from 'react-hot-toast'
 import { useEstabelecimento } from '@/contexts/EstabelecimentoContext'
 import { chaveLocalDoEstabelecimento } from '@/services/tenant'
+import { nomeDoItemPizza, type PizzaDoItem } from '@/features/pizzaria/vendaPizza'
 
 /** Lê o carrinho salvo do PDV de um estabelecimento. */
 function lerCarrinhoSalvo(chave: string): ItemCarrinhoPDV[] {
@@ -319,6 +320,26 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
     toast.success('Produto adicionado ao carrinho!')
   }
 
+  /** Pizza montada (preço oficial já calculado pelo banco); com index, troca a pizza editada */
+  const adicionarPizza = (produto: ProdutoPDV, pizza: PizzaDoItem, quantidade: number, index?: number) => {
+    const item: ItemCarrinhoPDV = {
+      produto: { ...produto, nome: nomeDoItemPizza(produto.nome, pizza), preco: pizza.preco_unitario },
+      quantidade,
+      pizza,
+      precoUnitario: pizza.preco_unitario,
+      precoTotal: pizza.preco_unitario * quantidade,
+    }
+    if (index !== undefined && carrinho[index]) {
+      const novo = [...carrinho]
+      novo[index] = item
+      atualizarCarrinho(novo)
+      toast.success('Pizza atualizada')
+      return
+    }
+    atualizarCarrinho([...carrinho, item])
+    toast.success('Pizza adicionada ao carrinho!')
+  }
+
   /**
    * Adiciona um combo simples (sem personalização) ao carrinho
    */
@@ -516,6 +537,7 @@ export function useCarrinhoPDV(categorias: CategoriaSupabase[]) {
     adicionarAoCarrinho,
     removerDoCarrinho,
     adicionarComPersonalizacao,
+    adicionarPizza,
     adicionarComboSimples,
     adicionarComboPersonalizado,
     limparCarrinho,

@@ -94,6 +94,8 @@ export interface ProdutoSupabase {
   sabores_disponiveis: boolean
   quantidade_sabores: number
   ativo: boolean
+  /** 'pizza' = linha de pizza do módulo Pizzaria (montada; sem preço próprio) */
+  tipo?: 'simples' | 'pizza'
   criado_em?: string
   atualizado_em?: string
 }

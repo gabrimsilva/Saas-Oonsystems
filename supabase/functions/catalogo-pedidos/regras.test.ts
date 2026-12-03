@@ -29,8 +29,8 @@ Deno.test('agrupa itens repetidos do mesmo produto e variante', () => {
     ],
   })
   assertEquals(e.itens, [
-    { produto_id: PROD, variante_id: VAR, quantidade: 4 },
-    { produto_id: PROD, variante_id: null, quantidade: 1 },
+    { produto_id: PROD, variante_id: VAR, quantidade: 4, pizza: null },
+    { produto_id: PROD, variante_id: null, quantidade: 1, pizza: null },
   ])
 })
 
@@ -99,4 +99,41 @@ Deno.test('formata telefone', () => {
   assertEquals(formatarTelefone('41999998888'), '(41) 99999-8888')
   assertEquals(formatarTelefone('4133334444'), '(41) 3333-4444')
   assertEquals(formatarTelefone('5541999998888'), '(41) 99999-8888')
+})
+
+// ---------------------------------------------------------------- pizza
+const TAM = '44444444-4444-4444-8444-444444444444'
+const S1 = '55555555-5555-4555-8555-555555555551'
+const S2 = '55555555-5555-4555-8555-555555555552'
+const AD = '66666666-6666-4666-8666-666666666666'
+
+Deno.test('pizza: aceita o formato e agrupa pizzas iguais em qualquer ordem', () => {
+  const pizza = (sabores: string[]) => ({ tamanho_id: TAM, sabores, adicionais: [{ id: AD, quantidade: 2 }], observacoes: ' bem assada ' })
+  const e = validarEntradaCriar({
+    ...base(),
+    itens: [
+      { produto_id: PROD, quantidade: 1, pizza: pizza([S1, S2]) },
+      { produto_id: PROD, quantidade: 2, pizza: pizza([S2, S1]) },
+      { produto_id: PROD, quantidade: 1 },
+    ],
+  })
+  assertEquals(e.itens.length, 2)
+  assertEquals(e.itens[0].quantidade, 3)
+  assertEquals(e.itens[0].pizza?.observacoes, 'bem assada')
+  assertEquals(e.itens[0].pizza?.borda_id, null)
+  assertEquals(e.itens[1].pizza, null)
+})
+
+Deno.test('pizza: recusa formato inválido (o preço nunca vem do navegador)', () => {
+  const comPizza = (pizza: unknown, extra = {}) => ({ ...base(), itens: [{ produto_id: PROD, quantidade: 1, pizza, ...extra }] })
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: 'x', sabores: [S1] })), ErroCliente)
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [] })), ErroCliente)
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1, 'nao-uuid'] })), ErroCliente)
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1], adicionais: [{ id: AD, quantidade: 0 }] })), ErroCliente)
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1], observacoes: 'x'.repeat(501) })), ErroCliente)
+  assertThrows(() => validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1] }, { variante_id: VAR })), ErroCliente)
+  assertThrows(() => validarEntradaCriar({ ...base(), itens: [{ produto_id: PROD, quantidade: 100, pizza: { tamanho_id: TAM, sabores: [S1] } }] }), ErroCliente)
+  // Campos de preço enviados são ignorados
+  const e = validarEntradaCriar(comPizza({ tamanho_id: TAM, sabores: [S1], preco: 0.01, preco_unitario: 0.01 }))
+  assertEquals(Object.keys(e.itens[0].pizza!).sort(), ['adicionais', 'borda_id', 'observacoes', 'removidos', 'sabores', 'tamanho_id'])
 })

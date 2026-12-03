@@ -5,6 +5,7 @@ import { ShoppingCart, Trash2, Plus, Minus, CheckCircle, MessageSquare, Tag } fr
 import { type ItemCarrinhoPDV, type DadosClientePDV } from "./types"
 import { renderizarDetalhesCombo } from "@/utils/comboFormatacao"
 import { useState } from "react"
+import { detalhesPizza } from '@/features/pizzaria/itemPizza'
 
 /**
  * Props para o componente CarrinhoPDV
@@ -34,6 +35,8 @@ interface CarrinhoPDVProps {
   onFinalizarPedido: () => void
   /** Modo simplificado (sem desconto) */
   simplified?: boolean
+  /** Reabre a montagem de uma pizza do carrinho (módulo Pizzaria) */
+  onEditarPizza?: (index: number) => void
   /** Callback para abrir modal de desconto do item */
   onAbrirModalDesconto?: (index: number) => void
   /** Callback para alterar quantidade diretamente */
@@ -73,7 +76,8 @@ export default function CarrinhoPDV({
   taxaExtraKm = 0,
   onFinalizarPedido,
   onAbrirModalDesconto,
-  onAlterarQuantidade
+  onAlterarQuantidade,
+  onEditarPizza
 }: CarrinhoPDVProps) {
   const [editandoQuantidade, setEditandoQuantidade] = useState<number | null>(null)
   const [quantidadeTemp, setQuantidadeTemp] = useState<string>('')
@@ -170,6 +174,15 @@ export default function CarrinhoPDV({
                       {/* Renderizar detalhes normais se não for combo */}
                       {!item.produtosCombo && (
                         <>
+                          {/* Pizza montada (módulo Pizzaria) */}
+                          {detalhesPizza(item)?.map((linha, i) => (
+                            <p key={`pz-${i}`} className={linha.startsWith('Sem:') ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}>{linha}</p>
+                          ))}
+                          {item.pizza && onEditarPizza && (
+                            <button type="button" onClick={() => onEditarPizza(index)} className="text-xs font-medium text-primary hover:underline">
+                              Editar pizza
+                            </button>
+                          )}
                           {item.tamanhoSelecionado && (
                             <p className="text-xs text-muted-foreground">
                               Tamanho: {item.tamanhoSelecionado.nome} ({item.tamanhoSelecionado.tamanho})
@@ -238,7 +251,7 @@ export default function CarrinhoPDV({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => onRemoverItem(item.produto.id, (item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
+                        onClick={() => onRemoverItem(item.produto.id, (item.pizza || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
                         className="h-8 w-8 p-0"
                       >
                         <Minus className="h-3 w-3" />
@@ -268,7 +281,7 @@ export default function CarrinhoPDV({
                       
                       <Button
                         size="sm"
-                        onClick={() => onAdicionarItem(item.produto.id, (item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
+                        onClick={() => onAdicionarItem(item.produto.id, (item.pizza || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
                         className="h-8 w-8 p-0"
                       >
                         <Plus className="h-3 w-3" />

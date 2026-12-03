@@ -43,6 +43,10 @@ import { Kbd } from '@/components/ui/kbd'
 import { useAtalhos } from '@/hooks/useAtalhos'
 import { DIVISAO_INICIAL, resolverDivisao } from '@/utils/pagamentoDividido'
 import PagamentoDividido from '@/components/PagamentoDividido'
+import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
+import { nomeDoItemPizza, precificarPizza, useCardapioPizzaVenda, type PizzaDoItem } from '@/features/pizzaria/vendaPizza'
+import { detalhesPizza, detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
+import type { MontagemPizza } from '@/features/pizzaria/montagem'
 
 interface ItemComanda {
   id: string
@@ -59,6 +63,8 @@ interface ItemComanda {
   produtosCombo?: any[]
   variantId?: string
   variantLabel?: string
+  /** Pizza montada (módulo Pizzaria): cópia com o preço oficial do banco */
+  pizza?: PizzaDoItem
 }
 
 interface Comanda {
@@ -85,6 +91,10 @@ export default function Comandas() {
 
   // Estados dos produtos
   const [produtos, setProdutos] = useState<ProdutoPDV[]>([])
+  // Pizzaria (módulo opcional): cards de pizza e a pizza sendo montada/editada
+  const { cardapio: cardapioPizza, linhas: linhasPizza } = useCardapioPizzaVenda()
+  const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
+  const [precificandoPizza, setPrecificandoPizza] = useState(false)
   const [categorias, setCategorias] = useState<CategoriaSupabase[]>([])
   const [categoriaAtiva, setCategoriaAtiva] = useState('todos')
   const [searchTerm, setSearchTerm] = useState('')
@@ -176,7 +186,41 @@ export default function Comandas() {
   }
 
   // Filtrar produtos
-  const produtosFiltrados = produtos.filter(produto => {
+  const produtosComPizza: ProdutoPDV[] = [
+    ...produtos,
+    ...linhasPizza.map(l => ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV),
+  ]
+  const produtoDaLinha = (id: string): ProdutoPDV | null => {
+    const l = linhasPizza.find(x => x.id === id)
+    return l ? ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV : null
+  }
+
+  /** Coloca (ou troca, ao editar) a pizza na comanda selecionada */
+  const salvarPizzaNaComanda = (produto: ProdutoPDV, pizza: PizzaDoItem, quantidade: number, itemId?: string) => {
+    const item: ItemComanda = {
+      id: itemId ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+      produto: { ...produto, nome: nomeDoItemPizza(produto.nome, pizza), preco: pizza.preco_unitario },
+      quantidade,
+      precoUnitario: pizza.preco_unitario,
+      precoTotal: pizza.preco_unitario * quantidade,
+      pizza,
+    }
+    setComandas(prev => prev.map(comanda => {
+      if (comanda.numero !== comandaSelecionada) return comanda
+      const novosItens = itemId ? comanda.itens.map(i => (i.id === itemId ? item : i)) : [...comanda.itens, item]
+      return { ...comanda, itens: novosItens, total: calcularTotalComanda(novosItens), aberta: true }
+    }))
+    toast.success(itemId ? 'Pizza atualizada' : 'Pizza adicionada à comanda!')
+  }
+
+  const editarPizzaDaComanda = (item: ItemComanda) => {
+    const produto = item.pizza ? produtoDaLinha(item.pizza.entrada.produto_id) : null
+    if (!item.pizza || !produto) return toast.error('Esta pizza não está mais no cardápio')
+    const { produto_id: _produto, ...montagem } = item.pizza.entrada
+    setMontandoPizza({ produto, itemId: item.id, inicial: { montagem, quantidade: item.quantidade } })
+  }
+
+  const produtosFiltrados = produtosComPizza.filter(produto => {
     const matchCategoria = categoriaAtiva === 'todos' || produto.categoria_id === categoriaAtiva
     const matchSearch = produto.nome.toLowerCase().includes(debouncedSearchTerm.toLowerCase())
     return matchCategoria && matchSearch
@@ -186,6 +230,12 @@ export default function Comandas() {
   const handleAdicionarProduto = async (produto: ProdutoPDV) => {
     if (comandaSelecionada === null) {
       toast.error('Selecione uma comanda primeiro!')
+      return
+    }
+
+    // Pizza (módulo Pizzaria): abre a montagem
+    if (produto.tipo === 'pizza') {
+      setMontandoPizza({ produto })
       return
     }
 
@@ -776,6 +826,7 @@ export default function Comandas() {
         <div class="price">R$ ${(item.precoTotal || 0).toFixed(2).replace('.', ',')}</div>
       </div>
       ${detalhesCombo ? detalhesCombo : `
+      ${detalhesPizzaHTML(item)}
       ${item.variantLabel ? `<div class="item-sub"><strong>Variante:</strong> ${item.variantLabel}</div>` : ''}
       ${categoria ? `<div class="item-sub"><strong>Categoria:</strong> ${categoria}</div>` : ''}
       ${item.tamanhoSelecionado ? `<div class="item-sub"><strong>Tamanho:</strong> ${item.tamanhoSelecionado.nome} (${item.tamanhoSelecionado.tamanho})</div>` : ''}
@@ -1143,6 +1194,7 @@ export default function Comandas() {
                                 ).join(', ')}
                               </p>
                             )}
+                            <DetalhesPizzaComanda item={item} onEditar={editarPizzaDaComanda} />
                             {item.observacoes && (
                               <p className="text-xs text-muted-foreground italic">
                                 <MessageSquare className="inline h-3 w-3 mr-1" />
@@ -1309,6 +1361,32 @@ export default function Comandas() {
       </div>
 
       {/* Modal de Seleção de Variante */}
+      {/* Montagem de pizza (módulo Pizzaria) */}
+      {montandoPizza && cardapioPizza && (
+        <MontarPizzaModal
+          cardapio={cardapioPizza}
+          linha={{ id: montandoPizza.produto.id, nome: montandoPizza.produto.nome, descricao: montandoPizza.produto.descricao, imagem: montandoPizza.produto.imagem_path }}
+          inicial={montandoPizza.inicial}
+          rotuloConfirmar={precificandoPizza ? 'Calculando…' : montandoPizza.itemId ? 'Salvar alterações' : 'Adicionar à comanda'}
+          onFechar={() => setMontandoPizza(null)}
+          onConfirmar={async (montagem, quantidade) => {
+            if (precificandoPizza) return
+            setPrecificandoPizza(true)
+            try {
+              const { produto, itemId } = montandoPizza
+              const anterior = itemId ? comandaAtual?.itens.find(i => i.id === itemId)?.pizza : undefined
+              const pizza = await precificarPizza(produto.id, montagem, quantidade, anterior?.uid)
+              salvarPizzaNaComanda(produto, pizza, quantidade, itemId)
+              setMontandoPizza(null)
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Não foi possível calcular a pizza')
+            } finally {
+              setPrecificandoPizza(false)
+            }
+          }}
+        />
+      )}
+
       <SelecionarVarianteModal
         isOpen={modalVarianteAberto}
         onClose={() => {
@@ -1522,6 +1600,7 @@ export default function Comandas() {
                               ).join(', ')}
                             </p>
                           )}
+                          <DetalhesPizzaComanda item={item} />
                           {item.observacoes && (
                             <p className="text-xs text-muted-foreground italic">
                               <MessageSquare className="inline h-3 w-3 mr-1" />
@@ -1611,5 +1690,24 @@ export default function Comandas() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+
+/** Linhas da pizza montada no item da comanda (e o atalho para editar) */
+function DetalhesPizzaComanda({ item, onEditar }: { item: ItemComanda; onEditar?: (item: ItemComanda) => void }) {
+  const linhas = detalhesPizza(item)
+  if (!linhas) return null
+  return (
+    <>
+      {linhas.map((linha, i) => (
+        <p key={i} className={linha.startsWith('Sem:') ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}>{linha}</p>
+      ))}
+      {onEditar && (
+        <button type="button" onClick={() => onEditar(item)} className="text-xs font-medium text-primary hover:underline">
+          Editar pizza
+        </button>
+      )}
+    </>
   )
 }

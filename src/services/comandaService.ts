@@ -399,6 +399,10 @@ const comandaServiceImpl: IComandaService = {
       // Enriquecer items com custo
       return itens.map(item => {
         if (!item.produto) return item
+        // Pizza (módulo Pizzaria): custo da montagem; null = não informado (fica fora do lucro)
+        if (item.pizza) {
+          return { ...item, produto: { ...item.produto, custo: item.pizza.custo_unitario ?? null } }
+        }
 
         const custo = custosMap.get(item.produto.id) || 0
         return {

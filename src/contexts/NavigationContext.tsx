@@ -26,6 +26,7 @@ export type AdminPage =
   | 'editar-categoria'
   | 'configuracoes'
   | 'configuracoes-gerais'
+  | 'pizzaria-linhas'
   | 'pizzaria-tamanhos'
   | 'pizzaria-sabores'
   | 'pizzaria-bordas'

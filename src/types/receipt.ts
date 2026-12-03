@@ -9,6 +9,8 @@ export interface ReceiptItem {
   precoTotal: number
   observacoes?: string
   desconto?: string // Texto de desconto formatado (ex: "Desc: 10%" ou "Desc: R$ 2,00")
+  /** Linhas da pizza montada já em HTML escapado (módulo Pizzaria) */
+  detalhesHTML?: string
 }
 
 export interface ReceiptData {

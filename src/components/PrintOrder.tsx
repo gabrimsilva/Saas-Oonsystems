@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Printer } from "lucide-react"
 import { renderizarDetalhesComboHTML } from "@/utils/comboFormatacao"
 import { calcularDescontoEmReais } from "@/utils/descontoCalculation"
+import { detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 
 interface PrintOrderProps {
   pedido: PedidoSupabase
@@ -145,6 +146,8 @@ export default function PrintOrder({ pedido, compact = false }: PrintOrderProps)
       if (detalhesCombo) {
         html += detalhesCombo
       } else {
+        // Pizza montada (módulo Pizzaria): linhas gravadas pelo banco
+        html += detalhesPizzaHTML(item)
         // Renderizar detalhes normais se não for combo
         if (categoria) {
           html += `<div class="item-sub"><strong>Categoria:</strong> ${categoria}</div>`

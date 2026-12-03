@@ -25,6 +25,8 @@ import { useEstabelecimentoPublico } from "@/contexts/EstabelecimentoPublicoCont
 import { useCarrinhoCatalogo, chaveItem, type ItemCarrinhoCatalogo } from "@/hooks/useCarrinhoCatalogo"
 import { Info, Package, ShoppingCart } from "lucide-react"
 import { chaveTelefoneLoja } from '@/services/tenant'
+import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
+import { precoAPartirDe, precoDaMontagem, type CardapioPizza, type MontagemPizza } from '@/features/pizzaria/montagem'
 
 const FORMAS_NA_ENTREGA: FormaPagamentoPedido[] = ['pix', 'dinheiro', 'cartao_debito', 'cartao_credito']
 
@@ -72,6 +74,9 @@ export default function CatalogoPage() {
   const [modalDetalhesAberto, setModalDetalhesAberto] = useState(false)
   const [modalInfoAberto, setModalInfoAberto] = useState(false)
   const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoCatalogo | null>(null)
+  // Pizzaria (módulo opcional): cardápio de pizzas e a pizza sendo montada/editada
+  const [cardapioPizza, setCardapioPizza] = useState<CardapioPizza | null>(null)
+  const [montando, setMontando] = useState<{ produto: ProdutoCatalogo; inicial?: { montagem: MontagemPizza; quantidade: number }; chave?: string } | null>(null)
 
   // Carregar dados iniciais
   useEffect(() => {
@@ -86,11 +91,11 @@ export default function CatalogoPage() {
 
       // O visitante enxerga produtos e categorias de todas as lojas: filtrar
       // sempre pela loja do slug.
-      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult] = await Promise.all([
+      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio] = await Promise.all([
         // Colunas explícitas: o visitante não tem acesso ao custo
         supabase
           .from('produtos')
-          .select('id, nome, descricao, preco, preco_promocional, preco_online, preco_atacado, categoria_nome, imagem_path, requires_stock, ativo')
+          .select('id, nome, descricao, preco, preco_promocional, preco_online, preco_atacado, categoria_nome, imagem_path, requires_stock, ativo, tipo')
           .eq('estabelecimento_id', estabId)
           .eq('ativo', true)
           .order('categoria_nome', { ascending: true })
@@ -115,7 +120,8 @@ export default function CatalogoPage() {
           'metodos_pagamento'
         ]),
         // "Mais vendidos": só a quantidade vendida por produto desta loja
-        supabase.rpc('catalogo_mais_vendidos', { p_estabelecimento_id: estabId })
+        supabase.rpc('catalogo_mais_vendidos', { p_estabelecimento_id: estabId }),
+        lojaOnlineService.buscarCardapioPizza(estabId)
       ])
 
       if (produtosResult.error) throw produtosResult.error
@@ -141,12 +147,30 @@ export default function CatalogoPage() {
       })
 
       // Converter produtos para formato do catálogo
-      const produtosCatalogo: ProdutoCatalogo[] = (produtosResult.data || []).map(p => {
+      const produtosCatalogo: ProdutoCatalogo[] = (produtosResult.data || []).flatMap((p): ProdutoCatalogo[] => {
+        // Linha de pizza: só com o módulo ligado e algum sabor à venda; preço "a partir de"
+        if (p.tipo === 'pizza') {
+          const aPartirDe = cardapio?.linhas.some(l => l.produto_id === p.id) ? precoAPartirDe(cardapio, p.id) : null
+          if (aPartirDe === null) return []
+          return [{
+            id: p.id,
+            nome: p.nome,
+            descricao: p.descricao || '',
+            preco: aPartirDe,
+            precoOnline: null,
+            precoAtacado: null,
+            categoria: p.categoria_nome || 'Pizzas',
+            urlImagem: p.imagem_path || '/placeholder-food.svg',
+            estoqueDisponivel: true,
+            controlaEstoque: false,
+            pizza: true,
+          }]
+        }
         const estoqueProduto = estoquePorProduto.get(p.id)
         // Mesma regra do servidor: sem item de estoque ou requires_stock = false não controla
         const controlaEstoque = p.requires_stock !== false && !!estoqueProduto
         const saldo = Math.max(estoqueProduto?.quantidade ?? 0, 0)
-        return {
+        return [{
           id: p.id,
           nome: p.nome,
           descricao: p.descricao || '',
@@ -161,9 +185,10 @@ export default function CatalogoPage() {
           requiresStock: controlaEstoque,
           controlaEstoque,
           variantes: estoqueProduto?.variantes.length ? estoqueProduto.variantes : undefined
-        }
+        }]
       })
 
+      setCardapioPizza(cardapio)
       setProdutos(produtosCatalogo)
       setCategorias(categoriasResult.data || [])
       setLojaConfig(configLoja)
@@ -193,6 +218,10 @@ export default function CatalogoPage() {
   }
 
   const handleAbrirDetalhes = useCallback((produto: ProdutoCatalogo) => {
+    if (produto.pizza) {
+      setMontando({ produto })
+      return
+    }
     setProdutoSelecionado(produto)
     setModalDetalhesAberto(true)
   }, [])
@@ -209,9 +238,12 @@ export default function CatalogoPage() {
     () =>
       carrinho.itens.reduce((soma, item) => {
         const produto = produtosPorId.get(item.produtoId)
+        if (produto && item.pizza) {
+          return soma + (cardapioPizza ? precoDaMontagem(cardapioPizza, item.produtoId, item.pizza, item.quantidade)?.total ?? 0 : 0)
+        }
         return produto ? soma + precoUnitario(produto, modo) * item.quantidade : soma
       }, 0),
-    [carrinho.itens, produtosPorId, modo]
+    [carrinho.itens, produtosPorId, modo, cardapioPizza]
   )
 
   const { adicionar } = carrinho
@@ -430,6 +462,34 @@ export default function CatalogoPage() {
         compra={pedidosAtivos ? { modo, quantidadeNoCarrinho, onAdicionar: handleAdicionarAoCarrinho } : undefined}
       />
 
+      {/* Montagem de pizza (módulo Pizzaria) */}
+      {montando && cardapioPizza && (
+        <MontarPizzaModal
+          cardapio={cardapioPizza}
+          linha={{ id: montando.produto.id, nome: montando.produto.nome, descricao: montando.produto.descricao, imagem: montando.produto.urlImagem !== '/placeholder-food.svg' ? montando.produto.urlImagem : null }}
+          inicial={montando.inicial}
+          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montando.chave ? 'Salvar alterações' : 'Adicionar ao carrinho'}
+          onFechar={() => setMontando(null)}
+          onConfirmar={(pizza, quantidade) => {
+            const nome = montando.produto.nome
+            const chaveAntiga = montando.chave
+            setMontando(null)
+            if (!pedidosAtivos) {
+              toast('Esta loja não está recebendo pedidos pelo site no momento.')
+              return
+            }
+            const item: ItemCarrinhoCatalogo = { produtoId: montando.produto.id, varianteId: null, varianteNome: null, quantidade, pizza }
+            if (chaveAntiga) {
+              carrinho.substituir(chaveAntiga, item)
+              toast.success('Pizza atualizada')
+            } else {
+              carrinho.adicionar(item)
+              toast.success(`${quantidade}x ${nome} adicionada ao carrinho`)
+            }
+          }}
+        />
+      )}
+
       {/* Carrinho (loja recebendo pedidos pelo catálogo) */}
       {pedidosAtivos && estabelecimento && (
         <>
@@ -457,6 +517,13 @@ export default function CatalogoPage() {
             slug={estabelecimento.slug}
             itens={carrinho.itens}
             produtos={produtosPorId}
+            cardapioPizza={cardapioPizza}
+            onEditarPizza={(chave, item) => {
+              const produto = produtosPorId.get(item.produtoId)
+              if (!produto || !item.pizza) return
+              setCarrinhoAberto(false)
+              setMontando({ produto, chave, inicial: { montagem: item.pizza, quantidade: item.quantidade } })
+            }}
             modo={modo}
             config={lojaConfig}
             formasNaEntrega={formasEntrega}

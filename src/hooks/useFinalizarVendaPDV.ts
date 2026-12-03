@@ -5,6 +5,7 @@ import { printJobService } from "@/services/printJobService"
 import { type ItemCarrinhoPDV } from '@/components/pdv/types'
 import { sanitizeFreeText } from '@/utils/sanitizacao'
 import type { PagamentoDivididoResolvido } from '@/utils/pagamentoDividido'
+import { pizzaComQuantidade } from '@/features/pizzaria/vendaPizza'
 
 /**
  * Dados de pagamento da venda
@@ -113,7 +114,8 @@ export function useFinalizarVendaPDV() {
           id: item.produto.id,
           nome: item.produto.nome,
           preco: item.produto.preco,
-          custo: item.produto.custo || 0, // ✅ Incluir custo para cálculo de lucro
+          // Pizza: custo da montagem (null = não informado, fica fora do lucro)
+          custo: item.pizza ? item.pizza.custo_unitario : item.produto.custo || 0, // ✅ Incluir custo para cálculo de lucro
           categoria: item.produto.categoria,
           imagem_path: item.produto.urlImagem
         },
@@ -124,6 +126,8 @@ export function useFinalizarVendaPDV() {
         adicionaisSelecionados: item.adicionaisSelecionados || undefined,
         observacoes: item.observacoes ? sanitizeFreeText(item.observacoes, 300) : undefined,
         produtosCombo: item.produtosCombo || undefined,
+        // Pizza: o banco confere e regrava esta cópia ao salvar a venda
+        pizza: item.pizza ? pizzaComQuantidade(item.pizza, item.quantidade) : undefined,
         precoUnitario: item.precoUnitario,
         precoTotal: item.precoTotal
       }))

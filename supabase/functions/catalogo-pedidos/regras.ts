@@ -29,10 +29,66 @@ export class ErroCliente extends Error {
 
 export const centavos = (v: number) => Math.round(v * 100) / 100
 
+/** Pizza montada (módulo Pizzaria): o preço é sempre calculado no banco */
+export interface PizzaEntrada {
+  tamanho_id: string
+  sabores: string[]
+  borda_id: string | null
+  adicionais: Array<{ id: string; quantidade: number }>
+  removidos: string[]
+  observacoes: string
+}
+
 interface ItemEntrada {
   produto_id: string
   variante_id: string | null
   quantidade: number
+  pizza: PizzaEntrada | null
+}
+
+const listaDeIds = (v: unknown, max: number): string[] => {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v) || v.length > max) throw new ErroCliente('Pizza inválida no carrinho.')
+  const ids = v.map(String)
+  if (ids.some((id) => !UUID_RE.test(id))) throw new ErroCliente('Pizza inválida no carrinho.')
+  return ids
+}
+
+/** Confere só o formato; disponibilidade, limites e preço são do banco (pizza_precificar) */
+export function validarPizza(bruta: any): PizzaEntrada {
+  if (!bruta || typeof bruta !== 'object') throw new ErroCliente('Pizza inválida no carrinho.')
+  const tamanho = String(bruta.tamanho_id ?? '')
+  if (!UUID_RE.test(tamanho)) throw new ErroCliente('Escolha o tamanho da pizza.')
+  const sabores = listaDeIds(bruta.sabores, 8)
+  if (sabores.length === 0) throw new ErroCliente('Escolha ao menos um sabor.')
+  const borda = bruta.borda_id ? String(bruta.borda_id) : null
+  if (borda && !UUID_RE.test(borda)) throw new ErroCliente('Pizza inválida no carrinho.')
+  const adicionaisBrutos = bruta.adicionais ?? []
+  if (!Array.isArray(adicionaisBrutos) || adicionaisBrutos.length > 30) throw new ErroCliente('Pizza inválida no carrinho.')
+  const adicionais = adicionaisBrutos.map((a: any) => {
+    const id = String(a?.id ?? '')
+    const quantidade = Number(a?.quantidade)
+    if (!UUID_RE.test(id) || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 20) {
+      throw new ErroCliente('Pizza inválida no carrinho.')
+    }
+    return { id, quantidade }
+  })
+  const removidos = listaDeIds(bruta.removidos, 50)
+  const observacoes = String(bruta.observacoes ?? '').trim()
+  if (observacoes.length > 500) throw new ErroCliente('Observação da pizza com mais de 500 caracteres.')
+  return { tamanho_id: tamanho, sabores, borda_id: borda, adicionais, removidos, observacoes }
+}
+
+/** Mesma pizza em qualquer ordem de escolha = mesma chave */
+export function chavePizza(p: PizzaEntrada): string {
+  return JSON.stringify([
+    p.tamanho_id,
+    [...p.sabores].sort(),
+    p.borda_id ?? '',
+    [...p.adicionais].sort((a, b) => a.id.localeCompare(b.id)).map((a) => `${a.id}*${a.quantidade}`),
+    [...p.removidos].sort(),
+    p.observacoes,
+  ])
 }
 
 export function validarEntradaCriar(body: any) {
@@ -57,7 +113,7 @@ export function validarEntradaCriar(body: any) {
   if (itensBrutos.length === 0) throw new ErroCliente('O carrinho está vazio.')
   if (itensBrutos.length > 100) throw new ErroCliente('Pedido com itens demais.')
 
-  // Agrupa itens repetidos (mesmo produto + mesma variante)
+  // Agrupa itens repetidos (mesmo produto + mesma variante, ou a mesma pizza)
   const agrupados = new Map<string, ItemEntrada>()
   for (const i of itensBrutos) {
     const produtoId = String(i?.produto_id ?? '')
@@ -67,13 +123,13 @@ export function validarEntradaCriar(body: any) {
       throw new ErroCliente('Item inválido no carrinho.')
     }
     if (!Number.isInteger(qtd) || qtd < 1 || qtd > 10000) throw new ErroCliente('Quantidade inválida.')
-    const chave = `${produtoId}:${varianteId ?? ''}`
+    const pizza = i?.pizza ? validarPizza(i.pizza) : null
+    if (pizza && varianteId) throw new ErroCliente('Item inválido no carrinho.')
+    const chave = pizza ? `${produtoId}:pizza:${chavePizza(pizza)}` : `${produtoId}:${varianteId ?? ''}`
     const atual = agrupados.get(chave)
-    agrupados.set(chave, {
-      produto_id: produtoId,
-      variante_id: varianteId,
-      quantidade: (atual?.quantidade ?? 0) + qtd,
-    })
+    const quantidade = (atual?.quantidade ?? 0) + qtd
+    if (pizza && quantidade > 99) throw new ErroCliente('Quantidade de pizzas inválida.')
+    agrupados.set(chave, { produto_id: produtoId, variante_id: varianteId, quantidade, pizza })
   }
 
   return { estabelecimentoId, tipoVenda, forma, nome, telefone, email, observacoes, itens: [...agrupados.values()] }

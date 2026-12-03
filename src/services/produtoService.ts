@@ -94,6 +94,8 @@ export const produtoService: ProdutoService = {
       .from('produtos')
       .select('*')
       .eq('ativo', true)
+      // Linhas de pizza (módulo Pizzaria) são montadas e cadastradas à parte
+      .eq('tipo', 'simples')
     if (estabId) query = query.eq('estabelecimento_id', estabId)
     const { data, error } = await query
       .order('categoria_nome', { ascending: true })
@@ -137,6 +139,7 @@ export const produtoService: ProdutoService = {
       .select('*')
       .eq('categoria_nome', categoria)
       .eq('ativo', true)
+      .eq('tipo', 'simples')
       .eq('estabelecimento_id', getEstabelecimentoAtivo() ?? '00000000-0000-0000-0000-000000000000')
       .order('nome', { ascending: true })
 

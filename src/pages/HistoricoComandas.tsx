@@ -64,6 +64,7 @@ import {
 import { CarregandoPagina, CabecalhoPagina } from '@/components/ui/feedback'
 import { EstadoVazio } from '@/components/ui/feedback'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
+import { detalhesPizza, detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 
 export default function HistoricoComandas() {
   const tabelaRef = useTabelaResponsiva()
@@ -478,6 +479,7 @@ export default function HistoricoComandas() {
         <div class="price">R$ ${(item.precoTotal || 0).toFixed(2).replace('.', ',')}</div>
       </div>
       ${detalhesCombo ? detalhesCombo : `
+      ${detalhesPizzaHTML(item)}
       ${categoria ? `<div class="item-sub"><strong>Categoria:</strong> ${categoria}</div>` : ''}
       ${item.tamanhoSelecionado ? `<div class="item-sub"><strong>Tamanho:</strong> ${item.tamanhoSelecionado.nome} (${item.tamanhoSelecionado.tamanho})</div>` : ''}
       ${item.saboresSelecionados && item.saboresSelecionados.length > 0 ? `<div class="item-sub"><strong>Sabores:</strong> ${item.saboresSelecionados.map((s: any) => s.nome).join(', ')}</div>` : ''}
@@ -913,6 +915,9 @@ export default function HistoricoComandas() {
                         {/* Renderizar detalhes normais se não for combo */}
                         {!item.produtosCombo && (
                           <div className="space-y-1 text-sm">
+                            {detalhesPizza(item)?.map((linha, i) => (
+                              <div key={`pz-${i}`} className={linha.startsWith('Sem:') ? 'font-medium text-destructive' : 'text-muted-foreground'}>{linha}</div>
+                            ))}
                             {item.tamanhoSelecionado && (
                               <div className="text-muted-foreground">
                                 <span className="font-medium">Tamanho:</span> {item.tamanhoSelecionado.nome}

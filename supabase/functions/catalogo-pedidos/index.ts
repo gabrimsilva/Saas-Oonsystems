@@ -175,7 +175,7 @@ async function criarPedido(req: Request, body: any) {
   const produtoIds = [...new Set(entrada.itens.map((i) => i.produto_id))]
   const { data: produtos, error: errProdutos } = await db
     .from('produtos')
-    .select('id, nome, preco, preco_promocional, preco_online, preco_atacado, categoria_nome, requires_stock, ativo')
+    .select('id, nome, preco, preco_promocional, preco_online, preco_atacado, categoria_nome, requires_stock, ativo, tipo')
     .eq('estabelecimento_id', entrada.estabelecimentoId)
     .in('id', produtoIds)
   if (errProdutos) throw errProdutos
@@ -225,10 +225,46 @@ async function criarPedido(req: Request, body: any) {
     if (r.variante_id) reservadoPorVariante.set(r.variante_id, (reservadoPorVariante.get(r.variante_id) ?? 0) + qtd)
   }
 
+  // Pizzas: o banco confere a montagem e calcula o preço (pizza_precificar)
+  const pizzas = new Map<object, any>()
+  for (const item of entrada.itens) {
+    const p = mapaProdutos.get(item.produto_id)!
+    if ((p.tipo === 'pizza') !== !!item.pizza) throw new ErroCliente('Um dos itens mudou no cardápio. Atualize a página.')
+    if (!item.pizza) continue
+    const { data: calculada, error: errPizza } = await db.rpc('pizza_precificar', {
+      p_estabelecimento_id: entrada.estabelecimentoId,
+      p_item: { ...item.pizza, produto_id: item.produto_id, quantidade: item.quantidade },
+    })
+    if (errPizza) {
+      // Mensagens de pizza_precificar são para o cliente (sabor indisponível, limite...)
+      if (errPizza.code === 'P0001') throw new ErroCliente(`${p.nome}: ${errPizza.message}`, 409)
+      throw errPizza
+    }
+    pizzas.set(item, calculada)
+  }
+
   // Itens com preço do servidor
   let subtotal = 0
   const itensPedido = entrada.itens.map((item) => {
     const p = mapaProdutos.get(item.produto_id)!
+    const pizza = pizzas.get(item)
+    if (pizza) {
+      const unitario = centavos(Number(pizza.preco_unitario))
+      const totalItem = centavos(unitario * item.quantidade)
+      subtotal = centavos(subtotal + totalItem)
+      // Sem tamanhoSelecionado/bordaSelecionada com valor: as telas antigas usam produto.preco
+      return {
+        produto_id: p.id,
+        variantId: null,
+        variante_nome: null,
+        quantidade: item.quantidade,
+        preco_unitario: unitario,
+        subtotal: totalItem,
+        produto: { id: p.id, nome: `${p.nome} ${pizza.tamanho.nome}`, preco: unitario, categoria_nome: p.categoria_nome },
+        // uid e entrada: mesmo formato do PDV/comandas (conferência e edição)
+        pizza: { ...pizza, uid: crypto.randomUUID(), entrada: { ...item.pizza, produto_id: p.id } },
+      }
+    }
     const stock = stockPorProduto.get(p.id)
     const listaVariantes = stock ? variantesPorStock.get(stock.id) ?? [] : []
 
@@ -353,7 +389,7 @@ async function criarPedido(req: Request, body: any) {
         pagamento_online: false,
         total: Number(pedido.total),
         observacoes: entrada.observacoes,
-        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal })),
+        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: i.pizza?.detalhes })),
       },
     })
   }
@@ -570,6 +606,7 @@ async function confirmarPedido(body: any) {
       quantidade: i.quantidade,
       preco_unitario: i.preco_unitario,
       subtotal: i.subtotal,
+      detalhes: i.pizza?.detalhes,
     })),
     checkout_url: checkoutUrl,
   })

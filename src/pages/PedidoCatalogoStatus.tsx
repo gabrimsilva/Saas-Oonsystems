@@ -97,7 +97,7 @@ export default function PedidoCatalogoStatus() {
           lerTelefoneLoja(estabelecimento.id),
           montarMensagemPedido({
             ...pedido,
-            itens: pedido.itens.map(i => ({ nome: i.nome, quantidade: i.quantidade, subtotal: i.subtotal })),
+            itens: pedido.itens.map(i => ({ nome: i.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: i.detalhes })),
           })
         )
       : null
@@ -151,6 +151,9 @@ export default function PedidoCatalogoStatus() {
             <li key={i} className="flex justify-between gap-4 px-6 py-3 text-sm">
               <span className="text-foreground">
                 <span className="font-semibold tabular-nums">{item.quantidade}x</span> {item.nome}
+                {item.detalhes?.map((d, j) => (
+                  <span key={j} className="block text-xs text-muted-foreground">{d}</span>
+                ))}
               </span>
               <span className="text-foreground font-medium tabular-nums whitespace-nowrap">{formatarReais(item.subtotal)}</span>
             </li>

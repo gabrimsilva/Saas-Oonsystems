@@ -6,6 +6,7 @@
 
 import {
   CircleDashed,
+  LayoutGrid,
   Pizza,
   Ruler,
   Sparkles,
@@ -101,6 +102,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         icone: Pizza,
         apenasGrupo: true,
         submenu: [
+          { id: 'pizzaria-linhas', titulo: 'Pizzas no cardápio', icone: LayoutGrid },
           { id: 'pizzaria-tamanhos', titulo: 'Tamanhos', icone: Ruler },
           { id: 'pizzaria-sabores', titulo: 'Sabores', icone: Pizza },
           { id: 'pizzaria-bordas', titulo: 'Bordas', icone: CircleDashed },

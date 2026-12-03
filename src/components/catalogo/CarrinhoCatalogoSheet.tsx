@@ -3,7 +3,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ArrowLeft, Banknote, CreditCard, Loader2, Minus, Plus, QrCode, ShoppingBag, Trash2, Wallet } from "lucide-react"
+import { ArrowLeft, Banknote, CreditCard, Loader2, Minus, Pencil, Plus, QrCode, ShoppingBag, Trash2, Wallet } from "lucide-react"
+import { descreverMontagem, precoDaMontagem, validarMontagem, type CardapioPizza } from "@/features/pizzaria/montagem"
 import type { ProdutoCatalogo } from "@/components/delivery/CatalogoProdutoCard"
 import { chaveItem, type ItemCarrinhoCatalogo } from "@/hooks/useCarrinhoCatalogo"
 import { disponivelParaCompra, formatarReais, precoUnitario } from "./precos"
@@ -24,6 +25,10 @@ interface CarrinhoCatalogoSheetProps {
   slug: string
   itens: ItemCarrinhoCatalogo[]
   produtos: Map<string, ProdutoCatalogo>
+  /** Cardápio de pizzas (módulo Pizzaria); null se a loja não tem o módulo */
+  cardapioPizza?: CardapioPizza | null
+  /** Reabre a montagem de uma pizza do carrinho */
+  onEditarPizza?: (chave: string, item: ItemCarrinhoCatalogo) => void
   modo: TipoVenda
   config: ConfigCatalogoPublica
   /** Formas aceitas na retirada/entrega (Configurações > Pagamento), usadas sem pagamento online */
@@ -60,6 +65,8 @@ export default function CarrinhoCatalogoSheet({
   slug,
   itens,
   produtos,
+  cardapioPizza = null,
+  onEditarPizza,
   modo,
   config,
   formasNaEntrega,
@@ -105,6 +112,20 @@ export default function CarrinhoCatalogoSheet({
         .map(item => {
           const produto = produtos.get(item.produtoId)
           if (!produto) return null
+          if (item.pizza) {
+            // Pizza: preço da montagem (0 = algo saiu do cardápio; o cliente edita ou remove)
+            const valida = !!cardapioPizza && !validarMontagem(cardapioPizza, item.produtoId, item.pizza, item.quantidade)
+            const preco = valida ? precoDaMontagem(cardapioPizza!, item.produtoId, item.pizza, item.quantidade) : null
+            return {
+              item,
+              chave: chaveItem(item),
+              produto,
+              unitario: preco?.unitario ?? 0,
+              total: preco?.total ?? 0,
+              disponivel: null,
+              detalhes: cardapioPizza ? descreverMontagem(cardapioPizza, item.pizza) : [],
+            }
+          }
           const unitario = precoUnitario(produto, modo)
           return {
             item,
@@ -113,10 +134,11 @@ export default function CarrinhoCatalogoSheet({
             unitario,
             total: unitario * item.quantidade,
             disponivel: disponivelParaCompra(produto, item.varianteId),
+            detalhes: [] as string[],
           }
         })
         .filter((l): l is NonNullable<typeof l> => l !== null),
-    [itens, produtos, modo]
+    [itens, produtos, modo, cardapioPizza]
   )
 
   const total = linhas.reduce((soma, l) => soma + l.total, 0)
@@ -159,6 +181,7 @@ export default function CarrinhoCatalogoSheet({
           produto_id: l.item.produtoId,
           variante_id: l.item.varianteId,
           quantidade: l.item.quantidade,
+          pizza: l.item.pizza ?? null,
         })),
         observacoes: observacoes.trim() || undefined,
       })
@@ -227,11 +250,25 @@ export default function CarrinhoCatalogoSheet({
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-sm text-foreground leading-tight">{l.produto.nome}</p>
                     {l.item.varianteNome && <p className="text-xs text-muted-foreground">{l.item.varianteNome}</p>}
+                    {l.detalhes.map((d, i) => (
+                      <p key={i} className="text-xs text-muted-foreground leading-snug">{d}</p>
+                    ))}
                     <p className="text-xs text-muted-foreground mt-0.5">{formatarReais(l.unitario)} / un.</p>
                     {l.unitario <= 0 && (
                       <p className="text-xs text-destructive font-medium mt-1" role="alert">
-                        Indisponível para pedido online. Remova este item.
+                        {l.item.pizza
+                          ? "Algo desta pizza saiu do cardápio. Edite ou remova."
+                          : "Indisponível para pedido online. Remova este item."}
                       </p>
+                    )}
+                    {l.item.pizza && onEditarPizza && cardapioPizza && (
+                      <button
+                        type="button"
+                        onClick={() => onEditarPizza(l.chave, l.item)}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" /> Editar pizza
+                      </button>
                     )}
                     {l.disponivel !== null && l.item.quantidade > l.disponivel && (
                       <p className="text-xs text-destructive font-medium mt-1" role="alert">
@@ -257,7 +294,7 @@ export default function CarrinhoCatalogoSheet({
                           size="sm"
                           className="h-7 w-7 p-0 rounded-full"
                           onClick={() => onAlterarQuantidade(l.chave, l.item.quantidade + 1)}
-                          disabled={l.disponivel !== null && l.item.quantidade >= l.disponivel}
+                          disabled={(l.disponivel !== null && l.item.quantidade >= l.disponivel) || (!!l.item.pizza && l.item.quantidade >= 99)}
                           aria-label={`Aumentar ${l.produto.nome}`}
                         >
                           <Plus className="h-3.5 w-3.5" />

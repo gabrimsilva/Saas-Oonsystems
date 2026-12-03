@@ -57,6 +57,7 @@ const Usuarios = lazyComRecarga(() => import("@/pages/Usuarios"))
 const Auditoria = lazyComRecarga(() => import("@/pages/Auditoria"))
 const MeuPlano = lazyComRecarga(() => import("@/pages/MeuPlano"))
 const Sugestoes = lazyComRecarga(() => import("@/pages/Sugestoes"))
+const PizzariaLinhas = lazyComRecarga(() => import("@/features/pizzaria/telas/LinhasPage"))
 const PizzariaTamanhos = lazyComRecarga(() => import("@/features/pizzaria/telas/TamanhosPage"))
 const PizzariaSabores = lazyComRecarga(() => import("@/features/pizzaria/telas/SaboresPage"))
 const PizzariaComplementos = lazyComRecarga(() => import("@/features/pizzaria/telas/ComplementosPage"))
@@ -347,6 +348,7 @@ function AdminSystem() {
           <Route path="/sugestoes" element={<Sugestoes />} />
 
           {/* Pizzaria (módulo opcional) */}
+          <Route path="/pizzaria-linhas" element={<PizzariaLinhas />} />
           <Route path="/pizzaria-tamanhos" element={<PizzariaTamanhos />} />
           <Route path="/pizzaria-sabores" element={<PizzariaSabores />} />
           <Route path="/pizzaria-bordas" element={<PizzariaComplementos tipo="borda" />} />

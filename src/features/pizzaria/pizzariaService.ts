@@ -70,6 +70,20 @@ export interface PizzaComplemento {
   precos: PrecoPorTamanho[]
 }
 
+/** Linha de pizza: o card do cardápio (produto tipo "pizza") */
+export interface PizzaLinha {
+  id: string
+  nome: string
+  descricao: string | null
+  imagem_path: string | null
+  /** Categoria de produto em que o card aparece no catálogo */
+  categoria_id: string | null
+  categoria_nome: string | null
+  ativo: boolean
+  /** Categorias de sabor aceitas (vazio = todas) */
+  categorias_sabor: string[]
+}
+
 type SemId<T> = Omit<T, 'id'> & { id?: string }
 
 function falha(acao: string, error: { message: string; code?: string } | null): never {
@@ -279,6 +293,60 @@ export const pizzariaService = {
   async excluirSabor(id: string): Promise<void> {
     const { error } = await supabase.from('pizza_sabores').delete().eq('id', id)
     if (error) falha('Erro ao excluir o sabor', error)
+  },
+
+  // ------------------------------------------------------------ linhas (cards do cardápio)
+  async listarLinhas(): Promise<PizzaLinha[]> {
+    const { data, error } = await supabase
+      .from('produtos')
+      .select('id, nome, descricao, imagem_path, categoria_id, categoria_nome, ativo, categorias:pizza_produto_categorias(categoria_id)')
+      .eq('estabelecimento_id', tenantId())
+      .eq('tipo', 'pizza')
+      .order('nome')
+    if (error) falha('Erro ao carregar as pizzas do cardápio', error)
+    return ((data ?? []) as Array<Record<string, unknown>>).map((l) => ({
+      ...(l as unknown as PizzaLinha),
+      categorias_sabor: ((l.categorias as Array<{ categoria_id: string }>) ?? []).map((c) => c.categoria_id),
+    }))
+  },
+
+  /** Cria/edita o produto tipo "pizza" (sem preço próprio e sem estoque) e as categorias aceitas */
+  async salvarLinha(l: SemId<PizzaLinha>): Promise<string> {
+    const estab = tenantId()
+    const linha = {
+      nome: l.nome.trim(),
+      descricao: l.descricao?.trim() || null,
+      imagem_path: l.imagem_path || null,
+      categoria_id: l.categoria_id,
+      categoria_nome: l.categoria_nome,
+      ativo: l.ativo,
+      tipo: 'pizza',
+      // O preço vem da montagem (tamanho + sabores); estoque não se aplica
+      preco: 0,
+      requires_stock: false,
+      estabelecimento_id: estab,
+    }
+    const { data, error } = l.id
+      ? await supabase.from('produtos').update(linha).eq('id', l.id).eq('tipo', 'pizza').select('id').single()
+      : await supabase.from('produtos').insert(linha).select('id').single()
+    if (error) falha('Erro ao salvar a pizza do cardápio', error)
+    const id = (data as { id: string }).id
+
+    const { error: erroApagar } = await supabase.from('pizza_produto_categorias').delete().eq('produto_id', id)
+    if (erroApagar) falha('Erro ao salvar as categorias aceitas', erroApagar)
+    if (l.categorias_sabor.length) {
+      const { error: erroIns } = await supabase
+        .from('pizza_produto_categorias')
+        .insert(l.categorias_sabor.map((categoria_id) => ({ produto_id: id, categoria_id, estabelecimento_id: estab })))
+      if (erroIns) falha('Erro ao salvar as categorias aceitas', erroIns)
+    }
+    return id
+  },
+
+  async excluirLinha(id: string): Promise<void> {
+    const { error } = await supabase.from('produtos').delete().eq('id', id).eq('tipo', 'pizza')
+    if (error?.code === '23503') throw new Error('Esta pizza já tem vendas registradas: desative em vez de excluir')
+    if (error) falha('Erro ao excluir a pizza do cardápio', error)
   },
 
   // ------------------------------------------------------------ bordas e adicionais

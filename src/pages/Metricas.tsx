@@ -40,6 +40,7 @@ import { ptBR } from "date-fns/locale"
 import { CarregandoPagina } from '@/components/ui/feedback'
 import { dataParaUrl, lerDataUrl, lerFiltroUrl, useFiltrosNaUrl } from '@/hooks/useFiltrosNaUrl'
 import { partesDaVenda } from '@/utils/pagamentoDividido'
+import { custoUnitarioPizzaParaLucro } from '@/features/pizzaria/itemPizza'
 
 interface MetricasResumo {
   // Métricas principais
@@ -629,6 +630,8 @@ export default function Metricas() {
         const itens = Array.isArray(venda.items) ? venda.items : []
         itens.forEach((item: any) => {
           const quantidade = item.quantidade || 1
+          const custoPizza = custoUnitarioPizzaParaLucro(item)
+          if (custoPizza !== undefined) { custoTotalVendas += custoPizza * quantidade; return }
           const produtoId = item.produto?.id
           // Prioriza custo salvo no JSON; fallback para custo atual da tabela produtos
           const custoNoJson = item.produto?.custo
@@ -648,6 +651,8 @@ export default function Metricas() {
         const itens = Array.isArray(venda.items) ? venda.items : []
         itens.forEach((item: any) => {
           const quantidade = (item.quantidade || 1) * fracaoCapada
+          const custoPizza = custoUnitarioPizzaParaLucro(item)
+          if (custoPizza !== undefined) { custoTotalVendas += custoPizza * quantidade; return }
           const produtoId = item.produto?.id
           const custoNoJson = item.produto?.custo
           const custo = (custoNoJson !== undefined && custoNoJson !== null)
@@ -693,6 +698,8 @@ export default function Metricas() {
           const itens = Array.isArray(comanda.itens) ? comanda.itens : []
           itens.forEach((item: any) => {
             const quantidade = item.quantidade || 1
+            const custoPizza = custoUnitarioPizzaParaLucro(item)
+            if (custoPizza !== undefined) { custoTotalVendas += custoPizza * quantidade; return }
             const produtoId = item.produto?.id
             const custoNoJson = item.produto?.custo
             const custo = (custoNoJson !== undefined && custoNoJson !== null)

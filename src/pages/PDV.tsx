@@ -30,6 +30,9 @@ import { Kbd } from '@/components/ui/kbd'
 import { useAtalhos } from '@/hooks/useAtalhos'
 import type { PagamentoDivididoResolvido } from '@/utils/pagamentoDividido'
 import { CabecalhoPagina } from '@/components/ui/feedback'
+import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
+import { precificarPizza, useCardapioPizzaVenda } from '@/features/pizzaria/vendaPizza'
+import type { MontagemPizza } from '@/features/pizzaria/montagem'
 
 /**
  * Página PDV (Ponto de Venda)
@@ -57,6 +60,10 @@ export default function PDV() {
     const [modalDescontoAberto, setModalDescontoAberto] = useState(false)
     const [itemDescontoIndex, setItemDescontoIndex] = useState<number>(0)
     const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoPDV | null>(null)
+    // Pizzaria (módulo opcional): cards de pizza na grade e a pizza sendo montada/editada
+    const { cardapio: cardapioPizza, linhas: linhasPizza } = useCardapioPizzaVenda()
+    const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; index?: number; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
+    const [precificandoPizza, setPrecificandoPizza] = useState(false)
 
     // Estado para mensagens
     const [mensagemDialog, setMensagemDialog] = useState<{ titulo: string; descricao: string } | null>(null)
@@ -67,6 +74,7 @@ export default function PDV() {
         adicionarAoCarrinho,
         removerDoCarrinho,
         adicionarComPersonalizacao,
+        adicionarPizza,
         limparCarrinho,
         calcularSubtotal,
         aplicarDescontoItem,
@@ -144,8 +152,14 @@ export default function PDV() {
         }
     }
 
+    // Cards de pizza entram na grade como produtos (abrem a montagem)
+    const produtosComPizza: ProdutoPDV[] = [
+        ...produtos,
+        ...linhasPizza.map(l => ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV),
+    ]
+
     // Filtrar produtos
-    const produtosFiltrados = produtos.filter(produto => {
+    const produtosFiltrados = produtosComPizza.filter(produto => {
         const matchCategoria = categoriaAtiva === 'todos' || produto.categoria_id === categoriaAtiva
         const matchSearch = produto.nome.toLowerCase().includes(debouncedSearchTerm.toLowerCase())
         return matchCategoria && matchSearch
@@ -160,12 +174,18 @@ export default function PDV() {
             !item.tamanhoSelecionado &&
             (!item.adicionaisSelecionados || item.adicionaisSelecionados.length === 0) &&
             !item.observacoes &&
-            !item.variantId
+            !item.variantId &&
+            !item.pizza
         )
     }
 
     // Handler para adicionar produto ao carrinho
     const handleAdicionarProduto = async (produto: ProdutoPDV, index?: number, fromBarcode: boolean = false) => {
+        // Pizza (módulo Pizzaria): abre a montagem
+        if (produto.tipo === 'pizza' && index === undefined) {
+            setMontandoPizza({ produto })
+            return
+        }
         // Se foi passado um índice, apenas incrementar (não precisa verificar personalizações)
         if (index !== undefined) {
             adicionarAoCarrinho(produto, index)
@@ -470,6 +490,17 @@ export default function PDV() {
                     simplified={true}
                     onAbrirModalDesconto={handleAbrirModalDesconto}
                     onAlterarQuantidade={alterarQuantidadeItem}
+                    onEditarPizza={(index) => {
+                        const item = carrinho[index]
+                        const linha = linhasPizza.find(l => l.id === item?.produto.id)
+                        if (!item?.pizza || !linha) return toast.error('Esta pizza não está mais no cardápio')
+                        const { produto_id: _produto, ...montagem } = item.pizza.entrada
+                        setMontandoPizza({
+                            produto: { ...item.produto, ...linha, categoria: linha.categoria_nome || 'Pizzas', urlImagem: linha.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 } as ProdutoPDV,
+                            index,
+                            inicial: { montagem, quantidade: item.quantidade },
+                        })
+                    }}
                 />
             </div>
 
@@ -487,6 +518,33 @@ export default function PDV() {
                 simplified={true}
                 carrinhoVazio={carrinho.length === 0}
             />
+
+            {/* Montagem de pizza (módulo Pizzaria) */}
+            {montandoPizza && cardapioPizza && (
+                <MontarPizzaModal
+                    cardapio={cardapioPizza}
+                    linha={{ id: montandoPizza.produto.id, nome: montandoPizza.produto.nome, descricao: montandoPizza.produto.descricao, imagem: montandoPizza.produto.imagem_path }}
+                    inicial={montandoPizza.inicial}
+                    rotuloConfirmar={precificandoPizza ? 'Calculando…' : montandoPizza.index !== undefined ? 'Salvar alterações' : 'Adicionar'}
+                    onFechar={() => setMontandoPizza(null)}
+                    onConfirmar={async (montagem, quantidade) => {
+                        if (precificandoPizza) return
+                        setPrecificandoPizza(true)
+                        try {
+                            const { produto, index } = montandoPizza
+                            const anterior = index !== undefined ? carrinho[index]?.pizza : undefined
+                            const pizza = await precificarPizza(produto.id, montagem, quantidade, anterior?.uid)
+                            const linha = linhasPizza.find(l => l.id === produto.id)
+                            adicionarPizza({ ...produto, nome: linha?.nome ?? produto.nome }, pizza, quantidade, index)
+                            setMontandoPizza(null)
+                        } catch (e) {
+                            toast.error(e instanceof Error ? e.message : 'Não foi possível calcular a pizza')
+                        } finally {
+                            setPrecificandoPizza(false)
+                        }
+                    }}
+                />
+            )}
 
             {/* Modal de Seleção de Variante */}
             <SelecionarVarianteModal

@@ -28,6 +28,8 @@ export interface ProdutoCatalogo {
   controlaEstoque?: boolean
   /** Variantes do estoque (cor, tamanho...). Obrigatório escolher uma quando houver. */
   variantes?: Array<{ id: string; nome: string; quantidade: number }>
+  /** Linha de pizza (módulo Pizzaria): abre a montagem; o preço é "a partir de" */
+  pizza?: boolean
 }
 
 /**
@@ -125,6 +127,7 @@ function CatalogoProdutoCard({
                 {anterior !== null && (
                   <span className="text-xs text-muted-foreground/70 line-through">{formatarReais(anterior)}</span>
                 )}
+                {produto.pizza && <span className="text-xs text-muted-foreground">a partir de</span>}
                 <span className="text-base md:text-lg font-bold text-primary">{formatarReais(preco)}</span>
                 {esgotado && <span className="text-xs font-semibold text-muted-foreground">Esgotado</span>}
               </div>
@@ -139,10 +142,10 @@ function CatalogoProdutoCard({
                 onAbrirDetalhes(produto)
               }}
               className="bg-primary hover:bg-primary-hover h-9 px-4 rounded-full mr-3 cursor-pointer shadow-md text-white flex items-center gap-2"
-              aria-label="Ver detalhes"
+              aria-label={produto.pizza ? "Montar pizza" : "Ver detalhes"}
             >
               <Eye className="h-4 w-4" />
-              <span className="hidden md:inline text-sm">Ver detalhes</span>
+              <span className="hidden md:inline text-sm">{produto.pizza ? "Montar pizza" : "Ver detalhes"}</span>
             </Button>
           </div>
         </div>

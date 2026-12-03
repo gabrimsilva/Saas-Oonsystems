@@ -29,6 +29,7 @@ import NotificarClienteWhatsApp from "./NotificarClienteWhatsApp"
 import { usePedidoExpandido } from "@/hooks/usePedidoExpandido"
 import { renderizarDetalhesCombo } from "@/utils/comboFormatacao"
 import { calcularDescontoEmReais } from "@/utils/descontoCalculation"
+import { detalhesPizza } from '@/features/pizzaria/itemPizza'
 
 /** Próxima etapa do Kanban: no celular as colunas ficam empilhadas e arrastar é inviável */
 const PROXIMA_ETAPA: Record<string, { status: string; rotulo: string }> = {
@@ -468,6 +469,15 @@ export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragg
                       {/* Renderizar detalhes normais se não for combo */}
                       {!item.produtosCombo && (
                         <div className="space-y-1 text-sm">
+                          {/* Pizza montada (módulo Pizzaria): linhas gravadas pelo banco */}
+                          {detalhesPizza(item)?.map((linha, idx) => {
+                            const i = linha.indexOf(': ')
+                            return (
+                              <div key={`pz-${idx}`} className={linha.startsWith('Sem:') ? 'font-medium text-destructive' : 'text-muted-foreground'}>
+                                {i > 0 ? <><span className="font-medium">{linha.slice(0, i)}:</span> {linha.slice(i + 2)}</> : linha}
+                              </div>
+                            )
+                          })}
                           {item.tamanhoSelecionado && (
                             <div className="text-muted-foreground">
                               <span className="font-medium">Tamanho:</span> {item.tamanhoSelecionado.nome} ({item.tamanhoSelecionado.tamanho})

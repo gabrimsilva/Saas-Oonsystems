@@ -18,7 +18,7 @@ export interface ResumoPedidoWhatsApp {
   pagamento_online: boolean
   total: number
   observacoes?: string | null
-  itens: Array<{ nome: string; quantidade: number; subtotal: number }>
+  itens: Array<{ nome: string; quantidade: number; subtotal: number; detalhes?: string[] }>
 }
 
 /** Mensagem com o resumo do pedido que o cliente envia para a loja */
@@ -29,7 +29,10 @@ export function montarMensagemPedido(pedido: ResumoPedidoWhatsApp): string {
     "",
     ...(pedido.cliente_nome ? [`*Cliente:* ${pedido.cliente_nome}`, ""] : []),
     "*Itens:*",
-    ...pedido.itens.map(i => `• ${i.quantidade}x ${i.nome} — ${formatarReais(i.subtotal)}`),
+    ...pedido.itens.flatMap(i => [
+      `• ${i.quantidade}x ${i.nome} — ${formatarReais(i.subtotal)}`,
+      ...(i.detalhes ?? []).map(d => `   ${d}`),
+    ]),
     "",
     `*Total:* ${formatarReais(pedido.total)}`,
     `*Pagamento:* ${forma}${pedido.pagamento_online ? " (pago online)" : " (na retirada/entrega)"}`,

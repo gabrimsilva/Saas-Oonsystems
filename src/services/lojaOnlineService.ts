@@ -10,6 +10,7 @@
  */
 
 import { FunctionsHttpError } from '@supabase/supabase-js'
+import type { CardapioPizza, MontagemPizza } from '@/features/pizzaria/montagem'
 import { supabase } from '@/lib/supabase'
 import { tenantId } from './tenant'
 import type { ResumoPedidoWhatsApp } from '@/components/catalogo/whatsappPedido'
@@ -54,7 +55,7 @@ export interface NovoPedidoCatalogo {
   tipo_venda: TipoVenda
   forma_pagamento: FormaPagamentoPedido
   cliente: { nome: string; telefone: string; email?: string }
-  itens: Array<{ produto_id: string; variante_id?: string | null; quantidade: number }>
+  itens: Array<{ produto_id: string; variante_id?: string | null; quantidade: number; pizza?: MontagemPizza | null }>
   observacoes?: string
 }
 
@@ -81,7 +82,8 @@ export interface StatusPedidoCatalogo {
   cancelado: boolean
   total: number
   criado_em: string
-  itens: Array<{ nome: string; quantidade: number; preco_unitario: number; subtotal: number }>
+  /** detalhes: linhas da pizza montada (tamanho, sabores, borda...) */
+  itens: Array<{ nome: string; quantidade: number; preco_unitario: number; subtotal: number; detalhes?: string[] }>
   checkout_url: string | null
 }
 
@@ -155,6 +157,23 @@ export const lojaOnlineService = {
       ...CONFIG_PUBLICA_PADRAO,
       ...(data as ConfigCatalogoPublica),
       atacado_pedido_minimo: Number((data as ConfigCatalogoPublica).atacado_pedido_minimo) || 0
+    }
+  },
+
+  /** Cardápio de pizza (módulo Pizzaria); null se a loja não tem o módulo */
+  async buscarCardapioPizza(estabelecimentoId: string): Promise<CardapioPizza | null> {
+    const { data, error } = await supabase.rpc('catalogo_pizzaria', { p_estabelecimento_id: estabelecimentoId })
+    if (error) {
+      console.error('Erro ao carregar o cardápio de pizzas:', error)
+      return null
+    }
+    if (!data) return null
+    const c = data as CardapioPizza
+    const num = <T extends { preco: unknown }>(l: T[]) => l.map((p) => ({ ...p, preco: Number(p.preco) }))
+    return {
+      ...c,
+      sabores: c.sabores.map((s) => ({ ...s, precos: num(s.precos) })),
+      complementos: c.complementos.map((x) => ({ ...x, precos: num(x.precos) })),
     }
   },
 

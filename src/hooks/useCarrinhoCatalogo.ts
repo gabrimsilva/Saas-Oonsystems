@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from "react"
 import { chaveLocalDoEstabelecimento } from "@/services/tenant"
 import type { TipoVenda } from "@/services/lojaOnlineService"
+import { chaveMontagem, type MontagemPizza } from "@/features/pizzaria/montagem"
 
 export interface ItemCarrinhoCatalogo {
   produtoId: string
   varianteId: string | null
   varianteNome: string | null
   quantidade: number
+  /** Pizza montada (módulo Pizzaria); o preço é recalculado no servidor */
+  pizza?: MontagemPizza | null
 }
 
-export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId">) =>
-  `${item.produtoId}:${item.varianteId ?? ""}`
+export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId"> & { pizza?: MontagemPizza | null }) =>
+  item.pizza ? `${item.produtoId}:pizza:${chaveMontagem(item.pizza)}` : `${item.produtoId}:${item.varianteId ?? ""}`
 
 function ler<T>(chave: string, padrao: T): T {
   try {
@@ -66,6 +69,20 @@ export function useCarrinhoCatalogo(estabelecimentoId: string | null) {
     )
   }, [])
 
+  /** Troca um item por outro (pizza editada no carrinho); junta se ficar igual a outra */
+  const substituir = useCallback((chaveAntiga: string, novo: ItemCarrinhoCatalogo) => {
+    setItens(atuais => {
+      const semAntigo = atuais.filter(i => chaveItem(i) !== chaveAntiga)
+      const chave = chaveItem(novo)
+      const igual = semAntigo.find(i => chaveItem(i) === chave)
+      if (igual) return semAntigo.map(i => (chaveItem(i) === chave ? { ...i, quantidade: Math.min(i.quantidade + novo.quantidade, 99) } : i))
+      const posicao = atuais.findIndex(i => chaveItem(i) === chaveAntiga)
+      const lista = [...semAntigo]
+      lista.splice(posicao < 0 ? lista.length : posicao, 0, novo)
+      return lista
+    })
+  }, [])
+
   const remover = useCallback((chave: string) => {
     setItens(atuais => atuais.filter(i => chaveItem(i) !== chave))
   }, [])
@@ -82,5 +99,5 @@ export function useCarrinhoCatalogo(estabelecimentoId: string | null) {
 
   const quantidadeTotal = itens.reduce((soma, i) => soma + i.quantidade, 0)
 
-  return { itens, modo, setModo, adicionar, alterarQuantidade, remover, limpar, manterApenas, quantidadeTotal }
+  return { itens, modo, setModo, adicionar, alterarQuantidade, substituir, remover, limpar, manterApenas, quantidadeTotal }
 }

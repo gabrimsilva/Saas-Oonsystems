@@ -7,6 +7,7 @@ import { configuracaoService } from './configuracaoService'
 import type { ReceiptData, ReceiptConfig } from '@/types/receipt'
 import type { Sale } from './vendaService'
 import { descreverPagamentoVenda, partesDaVenda } from '@/utils/pagamentoDividido'
+import { detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 
 class ReceiptService {
   /**
@@ -364,6 +365,7 @@ class ReceiptService {
             <span>${item.quantidade}x R$ ${this.formatCurrency(item.precoUnitario)}</span>
             <span>R$ ${this.formatCurrency(item.precoTotal)}</span>
           </div>
+          ${item.detalhesHTML || ''}
           ${item.observacoes ? `<div class="item-obs">Obs: ${item.observacoes}</div>` : ''}
         </div>
       `).join('')}
@@ -450,7 +452,8 @@ class ReceiptService {
         precoUnitario: precoOriginal,
         precoTotal: item.precoTotal || 0,
         observacoes: item.observacoes,
-        desconto: descontoInfo
+        desconto: descontoInfo,
+        detalhesHTML: detalhesPizzaHTML(item, 'item-obs'),
       }
     })
   }
@@ -466,7 +469,8 @@ class ReceiptService {
       quantidade: item.quantidade || 1,
       precoUnitario: item.preco_unitario || item.precoUnitario || 0,
       precoTotal: item.preco_total || item.precoTotal || 0,
-      observacoes: item.observacoes
+      observacoes: item.observacoes,
+      detalhesHTML: detalhesPizzaHTML(item, 'item-obs'),
     }))
   }
 
