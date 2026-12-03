@@ -11,6 +11,7 @@
 
 import { supabase } from '@/lib/supabase'
 import type { Permissoes } from '@/hooks/usePermissoes'
+import { normalizarModalidade, type Modalidade } from '@/features/modalidade/modalidade'
 
 export type CodigoModulo =
   | 'pdv'
@@ -31,6 +32,8 @@ export interface Modulo {
   ordem: number
   /** Ligado a telas e travas do banco; falso = serviço informativo criado pela plataforma */
   sistema: boolean
+  /** Modalidades em que o módulo pode existir (ex.: Pizzaria só no Food) */
+  modalidades?: string[]
 }
 
 const TAMANHO_MAX_CODIGO = 40
@@ -110,7 +113,7 @@ export const moduloService = {
   async listarCatalogo(): Promise<Modulo[]> {
     const { data, error } = await supabase
       .from('modulos')
-      .select('codigo, nome, descricao, ordem, sistema')
+      .select('codigo, nome, descricao, ordem, sistema, modalidades')
       .order('ordem')
       .order('nome')
     if (error) throw new Error(`Falha ao carregar módulos: ${error.message}`)
@@ -148,12 +151,25 @@ export const moduloService = {
    * críticos estão no banco).
    */
   async meusModulos(): Promise<string[] | null> {
-    const { data, error } = await supabase.from('tenant_modulos').select('modulo')
-    if (error) {
-      console.error('Erro ao carregar módulos do cliente:', error)
-      return null
+    return (await this.minhaConfiguracao()).modulos
+  },
+
+  /**
+   * Modalidade do cliente logado e os módulos ligados válidos nela (uma chamada).
+   * Sem a função no banco (publicação fora de ordem), cai na leitura antiga.
+   */
+  async minhaConfiguracao(): Promise<{ modalidade: Modalidade; modulos: string[] | null }> {
+    const { data, error } = await supabase.rpc('meus_modulos')
+    if (!error && data) {
+      const r = data as { modalidade?: string; modulos?: string[] }
+      return { modalidade: normalizarModalidade(r.modalidade), modulos: r.modulos ?? [] }
     }
-    return (data ?? []).map((m) => m.modulo as string)
+    const antigo = await supabase.from('tenant_modulos').select('modulo')
+    if (antigo.error) {
+      console.error('Erro ao carregar módulos do cliente:', antigo.error)
+      return { modalidade: 'convencional', modulos: null }
+    }
+    return { modalidade: 'convencional', modulos: (antigo.data ?? []).map((m) => m.modulo as string) }
   },
 
   /** Módulos ligados de um cliente (uso da plataforma). */

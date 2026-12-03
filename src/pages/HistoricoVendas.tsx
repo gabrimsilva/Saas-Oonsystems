@@ -40,8 +40,11 @@ import { CarregandoPagina, CabecalhoPagina } from '@/components/ui/feedback'
 import { avisoComDesfazer } from '@/components/ui/desfazer'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
 import { descreverPagamentoVenda, vendaUsaMetodo } from '@/utils/pagamentoDividido'
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 export default function HistoricoVendas() {
+  // Faturados (venda a prazo): só aparece na modalidade Food se houver vendas antigas
+  const { recursos } = useModalidade()
   const tabelaRef = useTabelaResponsiva()
   const [vendas, setVendas] = useState<Sale[]>([])
   const [vendasFiltradas, setVendasFiltradas] = useState<Sale[]>([])
@@ -530,6 +533,7 @@ export default function HistoricoVendas() {
       <Tabs value={abaAtiva} onValueChange={(v) => setAbaAtiva(v as 'vendas' | 'faturados')} className="space-y-6">
         <TabsList>
           <TabsTrigger value="vendas">Vendas</TabsTrigger>
+          {(recursos.vendaAPrazo || vendasFaturadas.length > 0) && (
           <TabsTrigger value="faturados" className="flex items-center gap-1.5">
             <FileClock className="h-3.5 w-3.5" />
             Faturados
@@ -537,6 +541,7 @@ export default function HistoricoVendas() {
               <Badge variant="secondary" className="ml-1">{vendasFaturadas.length}</Badge>
             )}
           </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="vendas" className="space-y-6 mt-0">

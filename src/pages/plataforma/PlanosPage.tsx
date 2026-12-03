@@ -15,6 +15,8 @@ import { BotaoPrimario, BotaoSecundario, Campo, Carregando, classeInput, formata
 import { confirmar } from '@/components/ui/confirmar'
 import { Layers } from 'lucide-react'
 import { EstadoVazio } from '@/components/ui/feedback'
+import { MODALIDADES, moduloNaModalidade, type Modalidade } from '@/features/modalidade/modalidade'
+import { SeloModalidade } from './SeloModalidade'
 
 const PLANO_VAZIO: DadosPlano = {
   nome: '',
@@ -26,6 +28,7 @@ const PLANO_VAZIO: DadosPlano = {
   ativo: true,
   ordem: 0,
   modulos: [],
+  modalidade: 'convencional',
 }
 
 function ModalPlano({
@@ -85,6 +88,27 @@ function ModalPlano({
       }
     >
       <div className="space-y-3">
+        <fieldset>
+          <legend className="text-sm font-medium text-foreground/80 mb-1">Modalidade *</legend>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modalidade do plano">
+            {(Object.keys(MODALIDADES) as Modalidade[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={form.modalidade === m}
+                onClick={() => setForm({ ...form, modalidade: m, modulos: form.modulos.filter((c) => { const mod = catalogo.find((x) => x.codigo === c); return !mod || moduloNaModalidade(mod, m) }) })}
+                className={`rounded-lg border p-2.5 text-left text-sm cursor-pointer ${form.modalidade === m ? 'border-primary bg-primary/5 ring-1 ring-primary/40' : 'border-border hover:bg-accent'}`}
+              >
+                <span className="block font-medium">{MODALIDADES[m].rotulo}</span>
+                <span className="block text-xs text-muted-foreground">{MODALIDADES[m].descricao}</span>
+              </button>
+            ))}
+          </div>
+          {plano && plano.modalidade !== form.modalidade && (
+            <p className="mt-1 text-xs text-warning-foreground">Só é possível mudar a modalidade de um plano sem clientes. Serviços que não existem na nova modalidade saem do plano.</p>
+          )}
+        </fieldset>
         <Campo rotulo="Nome *">
           <input className={classeInput} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} maxLength={60} />
         </Campo>
@@ -115,7 +139,7 @@ function ModalPlano({
             <p className="text-sm text-muted-foreground">Nenhum serviço cadastrado. Crie em "Serviços", na tela de Planos.</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {catalogo.map((m) => (
+            {catalogo.filter((m) => moduloNaModalidade(m, form.modalidade)).map((m) => (
               <label key={m.codigo} className="flex items-center gap-2 p-2 rounded-lg border border-border text-sm cursor-pointer hover:bg-accent">
                 <input type="checkbox" checked={form.modulos.includes(m.codigo)} onChange={() => alternarModulo(m.codigo)} />
                 {m.nome}
@@ -199,6 +223,7 @@ export default function PlanosPage() {
                     <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                       <Package className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />
                       {p.nome}
+                      <SeloModalidade modalidade={p.modalidade} />
                     </h2>
                     {p.descricao && <p className="text-sm text-muted-foreground">{p.descricao}</p>}
                   </div>

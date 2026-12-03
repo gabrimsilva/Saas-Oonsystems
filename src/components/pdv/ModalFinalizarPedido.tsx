@@ -16,6 +16,7 @@ import PagamentoDividido from "@/components/PagamentoDividido"
 import { DIVISAO_INICIAL, resolverDivisao, type PagamentoDivididoResolvido } from "@/utils/pagamentoDividido"
 import { format, addDays } from "date-fns"
 import { ptBR } from "date-fns/locale"
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 interface ModalFinalizarPedidoProps {
   isOpen: boolean
@@ -53,6 +54,8 @@ export default function ModalFinalizarPedido({
   processando,
   carrinhoVazio = false
 }: ModalFinalizarPedidoProps) {
+  // Venda a prazo não existe na modalidade Food (o banco também recusa)
+  const { recursos } = useModalidade()
   const [formaPagamento, setFormaPagamento] = useState('pix')
   const [precisaTroco, setPrecisaTroco] = useState(false)
   const [valorTroco, setValorTroco] = useState('')
@@ -194,7 +197,7 @@ export default function ModalFinalizarPedido({
               <option value="dinheiro">Dinheiro</option>
               <option value="cartaoDebito">Cartão de Débito</option>
               <option value="cartaoCredito">Cartão de Crédito</option>
-              <option value="aPrazo">A Prazo</option>
+              {recursos.vendaAPrazo && <option value="aPrazo">A Prazo</option>}
               <option value="dividido">Dividir em duas formas</option>
             </select>
           </div>

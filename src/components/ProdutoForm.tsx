@@ -7,6 +7,7 @@ import { InputMoeda } from "@/components/ui/input-moeda"
 import { Label } from "@/components/ui/label"
 import ImageUpload from "@/components/ImageUpload"
 import { categoriaService, type CategoriaSupabase, type ProdutoSupabase } from "@/services"
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 type Categoria = CategoriaSupabase
 
@@ -35,6 +36,8 @@ interface ProdutoFormProps {
 }
 
 export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, saving = false }: ProdutoFormProps) {
+  // Food não tem preço de atacado (o valor já salvo é mantido)
+  const { recursos } = useModalidade()
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [nome, setNome] = useState("")
   const [descricao, setDescricao] = useState("")
@@ -238,6 +241,7 @@ export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, savin
           )}
         </div>
 
+        {recursos.precoAtacado && (
         <div className="space-y-2">
           <Label htmlFor="precoAtacado">Preço de Atacado (R$)</Label>
           <InputMoeda
@@ -255,6 +259,7 @@ export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, savin
             </p>
           )}
         </div>
+        )}
       </div>
 
       <div className="space-y-2">

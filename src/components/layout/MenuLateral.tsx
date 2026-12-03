@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { useRespostasSugestoes } from '@/hooks/useRespostasSugestoes'
 import { ramoAtivo, itemAtivo, type GrupoMenu, type ItemMenu } from './navegacao'
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 interface MenuLateralProps {
   grupos: GrupoMenu[]
@@ -32,6 +33,9 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
   const [abertos, setAbertos] = useState<Record<string, boolean>>({})
   // Número ao lado do item (hoje: respostas novas da OonSystems nas sugestões)
   const respostasNovas = useRespostasSugestoes()
+  // Food chama o catálogo de Cardápio (só o nome; as telas são as mesmas)
+  const { recursos } = useModalidade()
+  const nomeGrupo = (titulo: string) => titulo.replace('Catálogo', recursos.nomeCatalogo)
   const selos: Record<string, { n: number; rotulo: string }> = {
     sugestoes: { n: respostasNovas, rotulo: respostasNovas === 1 ? '1 resposta nova' : `${respostasNovas} respostas novas` },
   }
@@ -147,7 +151,7 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
             <div className="mx-auto mb-2 h-px w-6 bg-border" aria-hidden="true" />
           ) : (
             <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              {grupo.titulo}
+              {nomeGrupo(grupo.titulo)}
             </p>
           )}
           <ul className="space-y-0.5">{grupo.itens.map(renderItem)}</ul>

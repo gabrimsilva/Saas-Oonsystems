@@ -44,6 +44,7 @@ import { confirmar } from '@/components/ui/confirmar'
 import { TabelaCarregando } from '@/components/ui/feedback'
 import { Users } from 'lucide-react'
 import { EstadoVazio } from '@/components/ui/feedback'
+import { MODALIDADES, moduloNaModalidade, normalizarModalidade, type Modalidade } from '@/features/modalidade/modalidade'
 
 interface PropsModal {
   cliente: ClientePlataforma
@@ -96,6 +97,7 @@ const NOVO_VAZIO: NovoCliente & { telefone: string; cidade: string; uf: string }
   admin_email: '',
   admin_senha: '',
   status: 'trial',
+  modalidade: 'convencional',
   telefone: '',
   cidade: '',
   uf: '',
@@ -125,7 +127,8 @@ export function ModalNovoCliente({ planos, onFechar, onAlterado }: Omit<PropsMod
     if (!vencimentoEditado) setVencimento(primeiroVencimento(form.status, ciclo, adesao))
   }, [form.status, ciclo, adesao, vencimentoEditado])
 
-  const ativos = planos.filter((p) => p.ativo)
+  // Plano só da modalidade escolhida (com plano, a modalidade vem dele)
+  const ativos = planos.filter((p) => p.ativo && p.modalidade === form.modalidade)
   const plano = planos.find((p) => p.id === planoId)
 
   const salvar = async () => {
@@ -199,6 +202,10 @@ export function ModalNovoCliente({ planos, onFechar, onAlterado }: Omit<PropsMod
             </select>
           </Campo>
         </div>
+
+        <Campo rotulo="Modalidade *">
+          <SeletorModalidade valor={form.modalidade ?? 'convencional'} onChange={(m) => { setForm({ ...form, modalidade: m }); setPlanoId('') }} />
+        </Campo>
 
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Plano e mensalidade</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -348,6 +355,12 @@ export function ModalPlanoCliente({ cliente, planos, onFechar, onAlterado }: Pro
   )
   const [aplicarModulos, setAplicarModulos] = useState(true)
   const [ativar, setAtivar] = useState(cliente.status === 'trial' || cliente.status === 'cancelado')
+  // Sem plano, a modalidade é escolhida aqui; com plano, vem do plano
+  const [modalidadeSemPlano, setModalidadeSemPlano] = useState<Modalidade>(cliente.modalidade)
+  const [catalogoModulos, setCatalogoModulos] = useState<Modulo[]>([])
+  useEffect(() => {
+    moduloService.listarCatalogo().then(setCatalogoModulos).catch(() => setCatalogoModulos([]))
+  }, [])
   const { salvando, executar } = useAcao()
 
   const disponiveis = planos.filter((p) => p.ativo || p.id === cliente.plano_id)
@@ -377,6 +390,9 @@ export function ModalPlanoCliente({ cliente, planos, onFechar, onAlterado }: Pro
         aplicarModulos,
         planoId ? adesao : null,
       )
+      if (!planoId && modalidadeSemPlano !== cliente.modalidade) {
+        await plataformaService.definirModalidade(cliente.id, modalidadeSemPlano)
+      }
       if (ativar && planoId && cliente.status !== 'ativo') {
         await plataformaService.definirStatus(cliente.id, 'ativo')
       }
@@ -406,7 +422,7 @@ export function ModalPlanoCliente({ cliente, planos, onFechar, onAlterado }: Pro
             <option value="">Sem plano</option>
             {disponiveis.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.nome}{!p.ativo ? ' (inativo)' : ''}
+                {p.nome} · {MODALIDADES[p.modalidade].rotulo}{!p.ativo ? ' (inativo)' : ''}
               </option>
             ))}
           </select>
@@ -457,8 +473,26 @@ export function ModalPlanoCliente({ cliente, planos, onFechar, onAlterado }: Pro
           </p>
         )}
 
+        {!planoId && (
+          <Campo rotulo="Modalidade" ajuda="Cliente sem plano: a modalidade define os módulos possíveis.">
+            <SeletorModalidade valor={modalidadeSemPlano} onChange={setModalidadeSemPlano} />
+          </Campo>
+        )}
+
+        {plano && plano.modalidade !== cliente.modalidade && (
+          <p className="rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-sm text-warning-foreground" role="status">
+            O cliente passa para a modalidade <strong>{MODALIDADES[plano.modalidade].rotulo}</strong>. Módulos que não existem nela são desligados (os dados ficam guardados).
+          </p>
+        )}
+
         {plano && (
           <div className="rounded-lg bg-muted/50 border border-border p-3 text-sm space-y-1">
+            <p><span className="text-muted-foreground">Modalidade:</span> <strong>{MODALIDADES[plano.modalidade].rotulo}</strong></p>
+            <p className="text-muted-foreground">
+              Módulos do plano: {plano.modulos.length
+                ? plano.modulos.map((c) => catalogoModulos.find((m) => m.codigo === c)?.nome ?? c).join(', ')
+                : 'nenhum'}
+            </p>
             <p><span className="text-muted-foreground">Valor:</span> <strong>{formatarReais(preco)}</strong> / {ciclo === 'anual' ? 'ano' : 'mês'}</p>
             <p className="text-muted-foreground">
               Limites: {plano.max_estabelecimentos ?? '∞'} estabelecimento(s) · {plano.max_usuarios ?? '∞'} usuário(s)
@@ -851,20 +885,22 @@ export function ModalModulos({ cliente, onFechar }: Omit<PropsModal, 'onAlterado
       aberto
       onFechar={onFechar}
       titulo="Módulos"
-      descricao={`${nomeDoCliente(cliente)}${cliente.plano_nome ? ` · plano ${cliente.plano_nome}` : ''}`}
+      descricao={`${nomeDoCliente(cliente)} · ${MODALIDADES[cliente.modalidade].rotulo}${cliente.plano_nome ? ` · plano ${cliente.plano_nome}` : ''}`}
       rodape={<BotaoSecundario onClick={onFechar}>Fechar</BotaoSecundario>}
     >
       {!ligados ? (
         <TabelaCarregando colunas={4} linhas={3} />
       ) : (
         <div className="space-y-2">
-          {catalogo.map((m) => (
-            <label key={m.codigo} className="flex items-start gap-3 p-3 rounded-lg border border-border hover:bg-accent cursor-pointer">
+          {catalogo.map((m) => {
+            const disponivel = moduloNaModalidade(m, cliente.modalidade)
+            return (
+            <label key={m.codigo} className={`flex items-start gap-3 p-3 rounded-lg border border-border ${disponivel ? 'hover:bg-accent cursor-pointer' : 'opacity-60'}`}>
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={ligados.includes(m.codigo)}
-                disabled={alternando !== null}
+                checked={disponivel && ligados.includes(m.codigo)}
+                disabled={alternando !== null || !disponivel}
                 onChange={() => alternar(m.codigo)}
               />
               <div className="flex-1">
@@ -873,9 +909,15 @@ export function ModalModulos({ cliente, onFechar }: Omit<PropsModal, 'onAlterado
                   {alternando === m.codigo && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/70" />}
                 </div>
                 {m.descricao && <div className="text-xs text-muted-foreground">{m.descricao}</div>}
+                {!disponivel && (
+                  <div className="text-xs text-muted-foreground">
+                    Só na modalidade {(m.modalidades ?? []).map((x) => MODALIDADES[normalizarModalidade(x)].rotulo).join(' / ')}
+                  </div>
+                )}
               </div>
             </label>
-          ))}
+            )
+          })}
           <p className="text-xs text-muted-foreground pt-2">
             Ajuste fino além do plano. Trocar o plano (com "aplicar módulos") volta aos módulos do plano.
             Produtos, categorias, configurações, usuários e o catálogo ficam sempre disponíveis.
@@ -911,6 +953,7 @@ export function ModalDetalhes({ cliente, planos, onFechar }: Omit<PropsModal, 'o
     ['Cidade/UF', [cliente.cidade, cliente.uf].filter(Boolean).join('/') || '—'],
     ['Origem', cliente.origem === 'site' ? 'Autocadastro pelo site' : 'Cadastrado pela plataforma'],
     ['Cliente desde', formatarData(cliente.criado_em)],
+    ['Modalidade', MODALIDADES[cliente.modalidade].rotulo],
     ['Plano', cliente.plano_nome ? `${cliente.plano_nome} · ${cliente.ciclo}` : 'Sem plano'],
     ...(cliente.plano_id ? [['Data de adesão', formatarData(cliente.plano_inicio)]] : []),
     ['Uso', `${cliente.qtd_estabelecimentos} estabelecimento(s) · ${cliente.qtd_usuarios} usuário(s) · ${cliente.qtd_produtos} produto(s)`],
@@ -1018,5 +1061,27 @@ export function ModalExcluir({ cliente, onFechar, onAlterado }: PropsModal) {
         </Campo>
       </div>
     </Modal>
+  )
+}
+
+
+/** Escolha da modalidade comercial (convencional ou Food) */
+function SeletorModalidade({ valor, onChange }: { valor: Modalidade; onChange: (m: Modalidade) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modalidade">
+      {(Object.keys(MODALIDADES) as Modalidade[]).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={valor === m}
+          onClick={() => onChange(m)}
+          className={`rounded-lg border p-2.5 text-left text-sm cursor-pointer ${valor === m ? 'border-primary bg-primary/5 ring-1 ring-primary/40' : 'border-border hover:bg-accent'}`}
+        >
+          <span className="block font-medium">{MODALIDADES[m].rotulo}</span>
+          <span className="block text-xs text-muted-foreground">{MODALIDADES[m].descricao}</span>
+        </button>
+      ))}
+    </div>
   )
 }

@@ -58,6 +58,8 @@ Deno.serve(async (req) => {
     // Autocadastro sempre entra em teste; slug e loja derivam do nome
     status: 'trial',
     origem: 'site',
+    // "Tipo de negócio" do autocadastro: Alimentação = Food
+    modalidade: body.modalidade === 'food' ? 'food' : 'convencional',
   })
 
   if (!resultado.ok) {

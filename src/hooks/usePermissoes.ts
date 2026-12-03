@@ -14,6 +14,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { PerfilUsuario } from '@/types/estabelecimento'
 import { aplicarModulos, moduloService } from '@/services/moduloService'
+import { informarModalidade } from '@/features/modalidade/useModalidade'
 
 export type Funcao = 'atendente' | 'garcom' | 'entregador' | null
 
@@ -186,7 +187,9 @@ export function usePermissoes() {
         currentUserIdRef.current = user.id
 
         // Módulos ligados do cliente (menu e rotas de módulos desligados somem)
-        setModulos(await moduloService.meusModulos())
+        const configuracao = await moduloService.minhaConfiguracao()
+        setModulos(configuracao.modulos)
+        informarModalidade(configuracao.modalidade)
 
         // Multi-estabelecimento: carregar perfil e vínculo (com fallback) — Req 6.4
         try {

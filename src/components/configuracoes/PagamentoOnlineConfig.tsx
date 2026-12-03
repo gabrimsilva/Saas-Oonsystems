@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch"
 import { InputMoeda } from "@/components/ui/input-moeda"
 import { CheckCircle2, ExternalLink, KeyRound, Loader2, Save, ShoppingBag, AlertTriangle, Info } from "lucide-react"
 import { lojaOnlineService, type ConfigLojaOnline } from "@/services/lojaOnlineService"
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 /**
  * Configurações > Pagamento > aba Loja online
@@ -16,6 +17,8 @@ import { lojaOnlineService, type ConfigLojaOnline } from "@/services/lojaOnlineS
  * (Mercado Pago Checkout Pro), com as formas de pagamento online.
  */
 export function PagamentoOnlineConfig({ moduloContratado }: { moduloContratado: boolean }) {
+  // Food não vende no atacado (o banco também desliga no catálogo)
+  const { recursos } = useModalidade()
   const [config, setConfig] = useState<ConfigLojaOnline | null>(null)
   const [novoToken, setNovoToken] = useState("")
   const [editandoToken, setEditandoToken] = useState(false)
@@ -98,11 +101,11 @@ export function PagamentoOnlineConfig({ moduloContratado }: { moduloContratado: 
             id="pedidos-ativos"
             checked={config.pedidos_ativos}
             onChange={v => atualizar("pedidos_ativos", v)}
-            label="Receber pedidos pelo catálogo"
+            label={`Receber pedidos pelo ${recursos.nomeCatalogo.toLowerCase()}`}
             description={
               config.pedidos_ativos
-                ? "Clientes montam o carrinho e enviam o pedido pelo catálogo."
-                : "O catálogo continua apenas como vitrine, com contato pelo WhatsApp."
+                ? `Clientes montam o carrinho e enviam o pedido pelo ${recursos.nomeCatalogo.toLowerCase()}.`
+                : `O ${recursos.nomeCatalogo.toLowerCase()} continua apenas como vitrine, com contato pelo WhatsApp.`
             }
           />
           <Switch
@@ -218,7 +221,7 @@ export function PagamentoOnlineConfig({ moduloContratado }: { moduloContratado: 
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Formas de pagamento online</CardTitle>
-          <CardDescription>O cliente escolhe uma delas no checkout do catálogo.</CardDescription>
+          <CardDescription>O cliente escolhe uma delas ao finalizar o pedido.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Switch checked={config.pix_ativo} onChange={v => atualizar("pix_ativo", v)} label="PIX" description="Aprovação imediata" />
@@ -246,7 +249,8 @@ export function PagamentoOnlineConfig({ moduloContratado }: { moduloContratado: 
         </CardContent>
       </Card>
 
-      {/* Atacado */}
+      {/* Atacado (não existe na modalidade Food) */}
+      {recursos.vendaAtacado && (
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Atacado</CardTitle>
@@ -274,6 +278,7 @@ export function PagamentoOnlineConfig({ moduloContratado }: { moduloContratado: 
           )}
         </CardContent>
       </Card>
+      )}
 
       <div className="flex justify-end">
         <ActionButton onClick={salvar} loading={salvando} disabled={!tokenValido}>

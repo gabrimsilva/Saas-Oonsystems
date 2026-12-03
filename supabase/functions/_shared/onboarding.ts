@@ -19,6 +19,8 @@ export interface DadosOnboarding {
   adminSenha: string
   status: 'trial' | 'ativo'
   origem: 'plataforma' | 'site'
+  /** Modalidade comercial; padrão convencional */
+  modalidade?: 'convencional' | 'food'
 }
 
 export type ResultadoOnboarding =
@@ -108,6 +110,13 @@ export async function criarCliente(
       status: conhecido ? 409 : 500,
       erro: conhecido?.[1] ?? 'Falha ao cadastrar o cliente',
     }
+  }
+
+  // Modalidade Food: o cliente nasce convencional e muda aqui (os módulos
+  // iniciais são os mesmos; os que não existem no Food saem pelo gatilho)
+  if (d.modalidade === 'food') {
+    const { error: errModalidade } = await supabaseAdmin.from('tenants').update({ modalidade: 'food' }).eq('id', tenantId)
+    if (errModalidade) console.error('Cliente criado, mas a modalidade Food não foi gravada:', errModalidade)
   }
 
   return { ok: true, tenantId: tenantId as string, slug, estabelecimentoSlug }

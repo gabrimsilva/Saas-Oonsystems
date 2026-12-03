@@ -16,6 +16,8 @@ export default function Cadastro() {
   const [documento, setDocumento] = useState('')
   const [razaoSocial, setRazaoSocial] = useState('')
   const [nomeFantasia, setNomeFantasia] = useState('')
+  // Tipo de negócio: Alimentação cria o teste na modalidade Food
+  const [modalidade, setModalidade] = useState<'convencional' | 'food'>('convencional')
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -47,6 +49,7 @@ export default function Cadastro() {
         admin_nome: nome.trim(),
         admin_email: email.trim().toLowerCase(),
         admin_senha: senha,
+        modalidade,
         site: isca,
       })
 
@@ -87,6 +90,27 @@ export default function Cadastro() {
           <CampoAuth id="fantasia" rotulo="Nome da loja (opcional)" icone={Store} value={nomeFantasia}
             onChange={(ev) => setNomeFantasia(ev.target.value)}
             placeholder="Como seus clientes conhecem você" maxLength={150} />
+          <div role="radiogroup" aria-label="Tipo de negócio" className="space-y-1.5">
+            <span className="text-sm font-medium">Tipo de negócio</span>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                ['convencional', 'Comércio', 'Lojas, varejo e atacado'],
+                ['food', 'Alimentação', 'Pizzaria, lanchonete, restaurante, delivery'],
+              ] as const).map(([valor, titulo, detalhe]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={modalidade === valor}
+                  onClick={() => setModalidade(valor)}
+                  className={`rounded-lg border p-2.5 text-left text-sm ${modalidade === valor ? 'border-primary bg-primary/5 ring-1 ring-primary/40' : 'border-border hover:bg-accent'}`}
+                >
+                  <span className="block font-medium">{titulo}</span>
+                  <span className="block text-xs text-muted-foreground">{detalhe}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </fieldset>
 
         <fieldset className="space-y-4 border-t border-border pt-5">

@@ -8,6 +8,7 @@ import { definirPreferenciaTema, usePreferenciaTema, type PreferenciaTema } from
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useEstabelecimento } from '@/contexts/EstabelecimentoContext'
 import { cn } from '@/lib/utils'
+import { useModalidade } from '@/features/modalidade/useModalidade'
 
 const ROTULO_PERFIL: Record<string, string> = {
   administrador_geral: 'Administrador geral',
@@ -69,6 +70,7 @@ function SeletorTema() {
 }
 
 export default function MenuUsuario({ onSair }: { onSair?: () => void }) {
+  const { recursos } = useModalidade()
   const { usuario, estabelecimentoAtual } = useEstabelecimento()
   const [aberto, setAberto] = useState(false)
   const nome = usuario?.nome || usuario?.email || 'Usuário'
@@ -110,7 +112,7 @@ export default function MenuUsuario({ onSair }: { onSair?: () => void }) {
             onClick={() => setAberto(false)}
             className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-foreground hover:bg-accent"
           >
-            <ExternalLink className="size-4 text-muted-foreground" /> Ver catálogo da loja
+            <ExternalLink className="size-4 text-muted-foreground" /> Ver {recursos.nomeCatalogo.toLowerCase()} da loja
           </a>
         )}
         {onSair && (

@@ -10,6 +10,7 @@
 
 import { supabase } from '@/lib/supabase'
 import { mensagemErroEdgeFunction } from './edgeFunction'
+import { normalizarModalidade, type Modalidade } from '@/features/modalidade/modalidade'
 
 export type StatusCliente = 'trial' | 'ativo' | 'suspenso' | 'cancelado'
 export type CicloCobranca = 'mensal' | 'anual'
@@ -41,6 +42,8 @@ export interface ClientePlataforma {
   qtd_usuarios: number
   qtd_produtos: number
   ultimo_acesso: string | null
+  /** Modalidade comercial (herdada do plano quando houver) */
+  modalidade: Modalidade
 }
 
 export interface Plano {
@@ -54,6 +57,8 @@ export interface Plano {
   ativo: boolean
   ordem: number
   modulos: string[]
+  /** Modalidade comercial (Food ou convencional); define os módulos possíveis */
+  modalidade: Modalidade
 }
 
 export type DadosPlano = Omit<Plano, 'id'>
@@ -99,6 +104,8 @@ export interface NovoCliente {
   admin_email: string
   admin_senha: string
   status?: 'trial' | 'ativo'
+  /** Padrão: convencional. Com plano, vale a modalidade do plano. */
+  modalidade?: Modalidade
 }
 
 export type FormaPagamento = 'pix' | 'boleto' | 'cartao' | 'transferencia' | 'dinheiro' | 'outro'
@@ -503,6 +510,8 @@ export interface AutoCadastro {
   admin_senha: string
   /** Campo-isca contra robôs: deve ficar vazio */
   site?: string
+  /** "Tipo de negócio": Alimentação = modalidade Food */
+  modalidade?: Modalidade
 }
 
 /** Autocadastro pelo site: cria o cliente em teste com a primeira loja. */
@@ -546,6 +555,7 @@ export const plataformaService = {
     if (error) falha('Falha ao listar clientes', error)
     return ((data ?? []) as ClientePlataforma[]).map((c) => ({
       ...c,
+      modalidade: normalizarModalidade(c.modalidade),
       qtd_estabelecimentos: Number(c.qtd_estabelecimentos) || 0,
       qtd_usuarios: Number(c.qtd_usuarios) || 0,
       qtd_produtos: Number(c.qtd_produtos) || 0,
@@ -579,6 +589,12 @@ export const plataformaService = {
       })
       .eq('id', id)
     if (error) falha('Falha ao salvar o cliente', error)
+  },
+
+  /** Modalidade de cliente sem plano (com plano, ela vem do plano) */
+  async definirModalidade(id: string, modalidade: Modalidade): Promise<void> {
+    const { error } = await supabase.rpc('plataforma_definir_modalidade', { p_tenant_id: id, p_modalidade: modalidade })
+    if (error) falha('Falha ao alterar a modalidade', error)
   },
 
   /** Estende o teste em `dias` a partir de hoje (ou do prazo atual, se ainda não venceu). */
@@ -673,6 +689,7 @@ export const plataformaService = {
       preco_mensal: Number(p.preco_mensal) || 0,
       preco_anual: Number(p.preco_anual) || 0,
       modulos: ((plano_modulos as Array<{ modulo: string }>) ?? []).map((m) => m.modulo),
+      modalidade: normalizarModalidade(p.modalidade),
     }))
   },
 
@@ -688,6 +705,7 @@ export const plataformaService = {
       max_usuarios: dados.max_usuarios,
       ativo: dados.ativo,
       ordem: dados.ordem,
+      modalidade: dados.modalidade,
     }
     let planoId = id
     if (id) {

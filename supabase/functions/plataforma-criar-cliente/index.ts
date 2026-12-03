@@ -65,6 +65,7 @@ Deno.serve(async (req) => {
     adminSenha: String(body.admin_senha ?? ''),
     status: body.status === 'ativo' ? 'ativo' : 'trial',
     origem: 'plataforma',
+    modalidade: body.modalidade === 'food' ? 'food' : 'convencional',
   })
 
   if (!resultado.ok) {

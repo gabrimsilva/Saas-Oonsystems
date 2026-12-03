@@ -52,6 +52,7 @@ import {
 import { ModalRegistrarPagamento } from './ModaisMensalidade'
 import { EstadoVazio } from '@/components/ui/feedback'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
+import { SeloModalidade } from './SeloModalidade'
 
 type FiltroStatus = 'todos' | 'ativo' | 'trial' | 'expirado' | 'suspenso' | 'cancelado'
 
@@ -242,7 +243,7 @@ export default function ClientesPage() {
                   <tr key={c.id} className="hover:bg-gray-50/60 group">
                     <td className="px-4 py-3 min-w-[180px]">
                       <button onClick={() => abrir('detalhes', c)} className="text-left cursor-pointer">
-                        <span className="block font-medium text-foreground hover:underline">{nomeDoCliente(c)}</span>
+                        <span className="flex items-center gap-1.5 font-medium text-foreground hover:underline">{nomeDoCliente(c)} <SeloModalidade modalidade={c.modalidade} /></span>
                         <span className="block text-xs text-muted-foreground font-mono">{formatarDocumento(c.documento)}</span>
                       </button>
                     </td>
