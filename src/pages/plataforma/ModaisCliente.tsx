@@ -8,6 +8,7 @@ import { Copy, KeyRound, Loader2, Lock, RefreshCw, Unlock } from 'lucide-react'
 import {
   formatarDocumento,
   nomeDoCliente,
+  normalizarLink,
   plataformaService,
   proximaVigencia,
   vencimentoDaAdesao,
@@ -15,6 +16,7 @@ import {
   type CicloCobranca,
   type ClientePlataforma,
   type DadosCadastraisCliente,
+  type LojaDoCliente,
   type NovoCliente,
   type Plano,
   type RegistroAuditoria,
@@ -287,12 +289,47 @@ export function ModalEditarCliente({ cliente, onFechar, onAlterado }: PropsModal
   const set = (campo: keyof DadosCadastraisCliente) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [campo]: e.target.value })
 
+  // Link público de cada loja (oonsystems.com.br/<slug>)
+  const [lojas, setLojas] = useState<LojaDoCliente[] | null>(null)
+  const [links, setLinks] = useState<Record<string, string>>({})
+  useEffect(() => {
+    plataformaService.listarLojas(cliente.id)
+      .then((l) => { setLojas(l); setLinks(Object.fromEntries(l.map((x) => [x.id, x.slug]))) })
+      .catch(() => setLojas([]))
+  }, [cliente.id])
+  const dominio = window.location.host
+  const linkFinal = (id: string) => (links[id] ?? '').replace(/-+$/, '')
+  const trocados = (lojas ?? []).filter((l) => linkFinal(l.id) !== l.slug)
+
   const salvar = async () => {
     if (!form.razao_social.trim()) {
       toast.error('Informe a razão social')
       return
     }
-    if (await executar(() => plataformaService.atualizarCliente(cliente.id, form), 'Cliente atualizado')) {
+    if (trocados.some((l) => linkFinal(l.id).length < 2)) {
+      toast.error('Informe o link da loja (mínimo 2 caracteres)')
+      return
+    }
+    if (trocados.length > 0) {
+      const ok = await confirmar({
+        titulo: 'Trocar o link da loja?',
+        descricao: (
+          <span className="block space-y-2">
+            {trocados.map((l) => (
+              <span key={l.id} className="block font-medium text-foreground">{dominio}/{l.slug} → {dominio}/{linkFinal(l.id)}</span>
+            ))}
+            <span className="block">O link antigo para de abrir a loja e passa a mostrar um aviso com o novo. QR codes e links já divulgados precisam ser atualizados.</span>
+          </span>
+        ),
+        confirmar: 'Trocar link',
+      })
+      if (!ok) return
+    }
+    const salvou = await executar(async () => {
+      await plataformaService.atualizarCliente(cliente.id, form)
+      for (const l of trocados) await plataformaService.alterarLink(l.id, linkFinal(l.id))
+    }, 'Cliente atualizado')
+    if (salvou) {
       onAlterado()
       onFechar()
     }
@@ -334,6 +371,21 @@ export function ModalEditarCliente({ cliente, onFechar, onAlterado }: PropsModal
             <input className={classeInput} value={form.uf ?? ''} onChange={set('uf')} maxLength={2} />
           </Campo>
         </div>
+        {lojas === null ? (
+          <p className="text-xs text-muted-foreground">Carregando o link da loja…</p>
+        ) : lojas.map((l) => (
+          <Campo key={l.id} rotulo={lojas.length > 1 ? `Link do cardápio · ${l.nome}` : 'Link do cardápio'}
+            ajuda={linkFinal(l.id) !== l.slug
+              ? `O link antigo (${dominio}/${l.slug}) vai mostrar um aviso com o novo.`
+              : 'Letras minúsculas, números e hífen.'}>
+            <div className="flex items-center rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
+              <span className="pl-3 text-sm text-muted-foreground select-none whitespace-nowrap">{dominio}/</span>
+              <input className="flex-1 min-w-0 bg-transparent py-2 pr-3 text-sm outline-none" value={links[l.id] ?? ''}
+                onChange={(e) => setLinks({ ...links, [l.id]: normalizarLink(e.target.value) })} maxLength={60}
+                aria-label={`Link do cardápio de ${l.nome}`} spellCheck={false} autoCapitalize="none" />
+            </div>
+          </Campo>
+        ))}
         <Campo rotulo="Observações internas" ajuda="Visível só para a OonSystems.">
           <textarea className={`${classeInput} resize-none`} rows={3} value={form.observacoes ?? ''}
             onChange={set('observacoes')} maxLength={2000} />

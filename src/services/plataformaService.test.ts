@@ -4,6 +4,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 import {
   bloqueadoPorAtraso,
+  normalizarLink,
   calcularAlertas,
   diasAte,
   ehPagante,
@@ -299,5 +300,16 @@ describe('contas a pagar', () => {
       conta({ pago_em: '2026-11-04', valor_pago: 5 }),
     ]
     expect(pagoPorMes(contas, ['2026-09', '2026-10', '2026-11'])).toEqual([0, 10, 25])
+  })
+})
+
+describe('normalizarLink', () => {
+  it('deixa só minúsculas, números e hífen', () => {
+    expect(normalizarLink('Liri Personalizados!')).toBe('liri-personalizados-')
+    expect(normalizarLink('Pão & Café')).toBe('pao-cafe')
+    expect(normalizarLink('--loja--nova')).toBe('loja-nova')
+  })
+  it('limita a 60 caracteres', () => {
+    expect(normalizarLink('a'.repeat(80))).toHaveLength(60)
   })
 })

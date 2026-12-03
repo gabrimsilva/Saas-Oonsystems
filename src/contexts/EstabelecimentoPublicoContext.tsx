@@ -44,6 +44,8 @@ export const EstabelecimentoPublicoProvider = ({ slug, children }: ProviderProps
   const [estabelecimento, setEstab] = useState<Estabelecimento | null>(null)
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
+  // Link antigo de uma loja que trocou de endereço: mostra o novo (sem redirecionar)
+  const [linkNovo, setLinkNovo] = useState<{ slug: string; nome: string } | null>(null)
 
   // Tema do cliente dono da loja. O último fica no navegador só para não
   // piscar a cor padrão; vale o que a função devolve.
@@ -85,6 +87,7 @@ export const EstabelecimentoPublicoProvider = ({ slug, children }: ProviderProps
     const resolver = async () => {
       setLoading(true)
       setErro(null)
+      setLinkNovo(null)
       try {
         let estab: Estabelecimento | null = null
 
@@ -104,6 +107,14 @@ export const EstabelecimentoPublicoProvider = ({ slug, children }: ProviderProps
         }
 
         if (cancelado) return
+
+        if (!estab && slug) {
+          const { data: novo } = await supabase.rpc('catalogo_link_novo', { p_slug: slug })
+          if (cancelado) return
+          if (novo && typeof novo === 'object' && typeof (novo as { slug?: unknown }).slug === 'string') {
+            setLinkNovo(novo as { slug: string; nome: string })
+          }
+        }
 
         if (!estab || !estab.ativo) {
           setErro('Estabelecimento não encontrado ou inativo.')
@@ -135,6 +146,27 @@ export const EstabelecimentoPublicoProvider = ({ slug, children }: ProviderProps
         <div className="text-center">
           <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-muted-foreground">Carregando…</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (linkNovo && !estabelecimento) {
+    // Mantém o resto do caminho (/pedido/..., /meus-pedidos) trocando só a loja
+    const resto = window.location.pathname.split('/').slice(2).join('/')
+    const destino = `/${linkNovo.slug}${resto ? `/${resto}` : ''}`
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-muted/50 p-6">
+        <div className="max-w-md w-full bg-card rounded-xl border border-border shadow-xs p-8 text-center space-y-4">
+          <h2 className="text-xl font-bold text-foreground">Este endereço mudou</h2>
+          <p className="text-muted-foreground">
+            {linkNovo.nome ? <><strong className="text-foreground">{linkNovo.nome}</strong> agora está em</> : 'A loja agora está em'}
+          </p>
+          <p className="font-mono text-base text-foreground break-all">{window.location.host}/{linkNovo.slug}</p>
+          <a href={destino} className="inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            Ir para o novo endereço
+          </a>
+          <p className="text-xs text-muted-foreground">Salve o novo link nos seus favoritos.</p>
         </div>
       </div>
     )

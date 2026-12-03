@@ -531,6 +531,25 @@ async function acaoPlataforma(body: Record<string, unknown>, padrao: string): Pr
   }
 }
 
+export interface LojaDoCliente {
+  id: string
+  nome: string
+  slug: string
+  ativo: boolean
+}
+
+/** Link digitado → formato aceito pelo banco (minúsculas, números e hífen) */
+export function normalizarLink(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 60)
+}
+
 function falha(contexto: string, error: { message: string }): never {
   console.error(contexto, error)
   throw new Error(`${contexto}: ${error.message}`)
@@ -589,6 +608,24 @@ export const plataformaService = {
       })
       .eq('id', id)
     if (error) falha('Falha ao salvar o cliente', error)
+  },
+
+  /** Lojas do cliente com o link público (oonsystems.com.br/<slug>) */
+  async listarLojas(tenantId: string): Promise<LojaDoCliente[]> {
+    const { data, error } = await supabase.rpc('plataforma_lojas_cliente', { p_tenant_id: tenantId })
+    if (error) falha('Falha ao carregar as lojas do cliente', error)
+    return (data ?? []) as LojaDoCliente[]
+  },
+
+  /**
+   * Troca o link público da loja. O banco valida o formato, os nomes do
+   * sistema e links antigos de outra loja; o link antigo passa a mostrar um
+   * aviso com o novo.
+   */
+  async alterarLink(estabelecimentoId: string, slug: string): Promise<string> {
+    const { data, error } = await supabase.rpc('plataforma_alterar_link', { p_estabelecimento_id: estabelecimentoId, p_slug: slug })
+    if (error) throw new Error(error.message)
+    return String(data)
   },
 
   /** Modalidade de cliente sem plano (com plano, ela vem do plano) */
