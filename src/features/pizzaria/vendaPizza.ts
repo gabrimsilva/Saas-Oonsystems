@@ -11,6 +11,7 @@ import { lojaOnlineService } from '@/services/lojaOnlineService'
 import { useEstabelecimento } from '@/contexts/EstabelecimentoContext'
 import { pizzariaService } from './pizzariaService'
 import { precoAPartirDe, type CardapioPizza, type MontagemPizza } from './montagem'
+import type { ComboCardapio, EntradaCombo } from './combos'
 
 /** Cópia gravada no item (pizza_precificar) + o que foi escolhido, para conferir e editar */
 export interface PizzaDoItem {
@@ -31,6 +32,57 @@ export interface PizzaDoItem {
   preco_unitario: number
   custo_unitario: number | null
   total: number
+}
+
+/** Cópia do combo gravada no item (combo_precificar) + o que foi escolhido */
+export interface ComboDoItem {
+  versao: number
+  uid: string
+  entrada: EntradaCombo
+  combo: { id: string; nome: string }
+  detalhes: string[]
+  estoque: Array<{ produto_id: string; quantidade: number }>
+  quantidade: number
+  preco_unitario: number
+  custo_unitario: number | null
+  total: number
+}
+
+/** Pede ao banco o preço do combo e a cópia (erro com a mensagem do banco) */
+export async function precificarCombo(entrada: EntradaCombo, quantidade: number, uid?: string): Promise<ComboDoItem> {
+  const { data, error } = await supabase.rpc('combo_precificar', {
+    p_estabelecimento_id: tenantId(),
+    p_entrada: { ...entrada, quantidade },
+  })
+  if (error) throw new Error(error.message)
+  const r = data as Record<string, unknown>
+  return {
+    ...(r as unknown as ComboDoItem),
+    uid: uid ?? novoUid(),
+    entrada,
+    preco_unitario: Number(r.preco_unitario),
+    custo_unitario: r.custo_unitario === null ? null : Number(r.custo_unitario),
+    total: Number(r.total),
+  }
+}
+
+export function comboComQuantidade(c: ComboDoItem, quantidade: number): ComboDoItem {
+  return { ...c, quantidade, total: Math.round(c.preco_unitario * quantidade * 100) / 100 }
+}
+
+/** Combo no formato de produto do PDV/comandas (abre a montagem do combo) */
+export interface ComboVenda {
+  id: string
+  nome: string
+  descricao: string
+  preco: number
+  categoria_nome: string
+  imagem_path?: string
+  tipo: 'simples'
+  ehCombo: true
+  ativo: true
+  sabores_disponiveis: false
+  quantidade_sabores: 0
 }
 
 /** Linha de pizza no formato de produto do PDV/comandas */
@@ -77,11 +129,13 @@ export function useCardapioPizzaVenda() {
   const estab = estabelecimentoAtual?.id
   const [cardapio, setCardapio] = useState<CardapioPizza | null>(null)
   const [linhas, setLinhas] = useState<LinhaPizzaVenda[]>([])
+  const [combos, setCombos] = useState<ComboCardapio[]>([])
 
   const carregar = useCallback(async () => {
     if (!estab) return
-    const c = await lojaOnlineService.buscarCardapioPizza(estab)
+    const [c, listaCombos] = await Promise.all([lojaOnlineService.buscarCardapioPizza(estab), lojaOnlineService.buscarCombos(estab)])
     setCardapio(c)
+    setCombos(listaCombos)
     if (!c) {
       setLinhas([])
       return
@@ -115,7 +169,21 @@ export function useCardapioPizzaVenda() {
 
   useEffect(() => { carregar() }, [carregar])
 
-  return { cardapio, linhas, recarregar: carregar }
+  const produtosCombo: ComboVenda[] = combos.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    descricao: c.descricao ?? '',
+    preco: c.preco,
+    categoria_nome: 'Combos',
+    imagem_path: c.imagem ?? undefined,
+    tipo: 'simples',
+    ehCombo: true,
+    ativo: true,
+    sabores_disponiveis: false,
+    quantidade_sabores: 0,
+  }))
+
+  return { cardapio, linhas, combos, produtosCombo, recarregar: carregar }
 }
 
 /** Nome do item no carrinho/comanda: "Pizzas salgadas Grande" */

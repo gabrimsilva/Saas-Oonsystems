@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { chaveLocalDoEstabelecimento } from "@/services/tenant"
 import type { TipoVenda } from "@/services/lojaOnlineService"
 import { chaveMontagem, type MontagemPizza } from "@/features/pizzaria/montagem"
+import { chaveCombo, type EntradaCombo } from "@/features/pizzaria/combos"
 
 export interface ItemCarrinhoCatalogo {
   produtoId: string
@@ -10,10 +11,14 @@ export interface ItemCarrinhoCatalogo {
   quantidade: number
   /** Pizza montada (módulo Pizzaria); o preço é recalculado no servidor */
   pizza?: MontagemPizza | null
+  /** Combo fechado montado (módulo Pizzaria); preço fixo conferido no servidor */
+  combo?: EntradaCombo | null
 }
 
-export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId"> & { pizza?: MontagemPizza | null }) =>
-  item.pizza ? `${item.produtoId}:pizza:${chaveMontagem(item.pizza)}` : `${item.produtoId}:${item.varianteId ?? ""}`
+export const chaveItem = (item: Pick<ItemCarrinhoCatalogo, "produtoId" | "varianteId"> & { pizza?: MontagemPizza | null; combo?: EntradaCombo | null }) =>
+  item.pizza ? `${item.produtoId}:pizza:${chaveMontagem(item.pizza)}`
+    : item.combo ? `${item.produtoId}:combo:${chaveCombo(item.combo)}`
+    : `${item.produtoId}:${item.varianteId ?? ""}`
 
 function ler<T>(chave: string, padrao: T): T {
   try {

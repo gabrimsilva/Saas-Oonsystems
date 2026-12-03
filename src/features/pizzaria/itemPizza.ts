@@ -5,7 +5,9 @@
 
 /** Linhas prontas (tamanho, sabores, borda, adicionais, "Sem:", observação) ou null */
 export function detalhesPizza(item: unknown): string[] | null {
-  const detalhes = (item as { pizza?: { detalhes?: unknown } } | null)?.pizza?.detalhes
+  // Pizza montada ou combo (mesmo formato: linhas prontas gravadas pelo banco)
+  const i = item as { pizza?: { detalhes?: unknown }; combo?: { detalhes?: unknown } } | null
+  const detalhes = i?.pizza?.detalhes ?? i?.combo?.detalhes
   return Array.isArray(detalhes) ? detalhes.map(String) : null
 }
 
@@ -33,9 +35,37 @@ export function detalhesPizzaHTML(item: unknown, classe = 'item-sub'): string {
  * zero: custo desconhecido não vira lucro confirmado).
  */
 export function custoUnitarioPizzaParaLucro(item: unknown): number | undefined {
-  const i = item as { pizza?: { custo_unitario?: unknown; preco_unitario?: unknown }; precoUnitario?: unknown; preco_unitario?: unknown } | null
-  if (!i?.pizza || typeof i.pizza !== 'object') return undefined
-  const custo = i.pizza.custo_unitario
+  type Bloco = { custo_unitario?: unknown; preco_unitario?: unknown }
+  const i = item as { pizza?: Bloco; combo?: Bloco; precoUnitario?: unknown; preco_unitario?: unknown } | null
+  const bloco = i?.pizza ?? i?.combo
+  if (!bloco || typeof bloco !== 'object') return undefined
+  const custo = bloco.custo_unitario
   if (custo !== null && custo !== undefined && custo !== '' && Number.isFinite(Number(custo))) return Number(custo)
-  return Number(i.precoUnitario ?? i.preco_unitario ?? i.pizza.preco_unitario) || 0
+  return Number(i?.precoUnitario ?? i?.preco_unitario ?? bloco.preco_unitario) || 0
+}
+
+/**
+ * Itens para validar e baixar estoque: o combo vira os produtos dele
+ * (lista "estoque" gravada pelo banco); pizza não baixa; demais seguem iguais.
+ */
+export function itensParaEstoque(itens: unknown[]): Array<{ produtoId: string; quantidade: number; variantId?: string; nome: string }> {
+  const saida: Array<{ produtoId: string; quantidade: number; variantId?: string; nome: string }> = []
+  for (const bruto of itens ?? []) {
+    const item = bruto as {
+      produto_id?: string; produto?: { id?: string; nome?: string }; nome?: string; quantidade?: number; variantId?: string
+      combo?: { estoque?: Array<{ produto_id: string; quantidade: number }>; combo?: { nome?: string } }; pizza?: unknown
+    }
+    const qtd = Number(item.quantidade) || 1
+    if (item.combo) {
+      for (const e of item.combo.estoque ?? []) {
+        saida.push({ produtoId: e.produto_id, quantidade: (Number(e.quantidade) || 1) * qtd, nome: `${item.combo.combo?.nome ?? 'Combo'} (item)` })
+      }
+      continue
+    }
+    if (item.pizza) continue // pizza não baixa estoque nesta fase
+    const produtoId = item.produto_id || item.produto?.id
+    if (!produtoId) continue
+    saida.push({ produtoId, quantidade: qtd, variantId: item.variantId || undefined, nome: item.produto?.nome || item.nome || produtoId })
+  }
+  return saida
 }

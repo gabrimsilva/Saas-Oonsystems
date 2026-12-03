@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Eye } from 'lucide-react'
 import { precoAnterior, precoUnitario, formatarReais } from '@/components/catalogo/precos'
 import type { TipoVenda } from '@/services/lojaOnlineService'
+import { Gift, Pizza } from 'lucide-react'
 
 /**
  * Interface para representar um produto no catálogo
@@ -30,6 +31,8 @@ export interface ProdutoCatalogo {
   variantes?: Array<{ id: string; nome: string; quantidade: number }>
   /** Linha de pizza (módulo Pizzaria): abre a montagem; o preço é "a partir de" */
   pizza?: boolean
+  /** Combo fechado (módulo Pizzaria): abre a montagem; preço fixo */
+  combo?: boolean
 }
 
 /**
@@ -107,6 +110,8 @@ function CatalogoProdutoCard({
         <div className="flex-1 p-3 pl-0 flex flex-col justify-center">
           <div className="flex-1">
             <h3 className="font-bold text-base md:text-lg mb-0.5 text-foreground leading-tight">
+              {produto.pizza && <Pizza className="mr-1 inline h-4 w-4 text-primary" aria-label="Pizza montada" />}
+              {produto.combo && <Gift className="mr-1 inline h-4 w-4 text-primary" aria-label="Combo" />}
               {produto.nome}
             </h3>
 
@@ -142,10 +147,10 @@ function CatalogoProdutoCard({
                 onAbrirDetalhes(produto)
               }}
               className="bg-primary hover:bg-primary-hover h-9 px-4 rounded-full mr-3 cursor-pointer shadow-md text-white flex items-center gap-2"
-              aria-label={produto.pizza ? "Montar pizza" : "Ver detalhes"}
+              aria-label={produto.pizza ? "Montar pizza" : produto.combo ? "Montar combo" : "Ver detalhes"}
             >
               <Eye className="h-4 w-4" />
-              <span className="hidden md:inline text-sm">{produto.pizza ? "Montar pizza" : "Ver detalhes"}</span>
+              <span className="hidden md:inline text-sm">{produto.pizza ? "Montar pizza" : produto.combo ? "Montar combo" : "Ver detalhes"}</span>
             </Button>
           </div>
         </div>

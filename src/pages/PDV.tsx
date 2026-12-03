@@ -31,7 +31,9 @@ import { useAtalhos } from '@/hooks/useAtalhos'
 import type { PagamentoDivididoResolvido } from '@/utils/pagamentoDividido'
 import { CabecalhoPagina } from '@/components/ui/feedback'
 import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
-import { precificarPizza, useCardapioPizzaVenda } from '@/features/pizzaria/vendaPizza'
+import { precificarCombo, precificarPizza, useCardapioPizzaVenda } from '@/features/pizzaria/vendaPizza'
+import MontarComboModal from '@/features/pizzaria/MontarComboModal'
+import type { EntradaCombo } from '@/features/pizzaria/combos'
 import type { MontagemPizza } from '@/features/pizzaria/montagem'
 
 /**
@@ -61,7 +63,8 @@ export default function PDV() {
     const [itemDescontoIndex, setItemDescontoIndex] = useState<number>(0)
     const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoPDV | null>(null)
     // Pizzaria (módulo opcional): cards de pizza na grade e a pizza sendo montada/editada
-    const { cardapio: cardapioPizza, linhas: linhasPizza } = useCardapioPizzaVenda()
+    const { cardapio: cardapioPizza, linhas: linhasPizza, combos, produtosCombo } = useCardapioPizzaVenda()
+    const [montandoCombo, setMontandoCombo] = useState<{ produto: ProdutoPDV; index?: number; inicial?: EntradaCombo } | null>(null)
     const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; index?: number; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
     const [precificandoPizza, setPrecificandoPizza] = useState(false)
 
@@ -75,6 +78,7 @@ export default function PDV() {
         removerDoCarrinho,
         adicionarComPersonalizacao,
         adicionarPizza,
+        adicionarCombo,
         limparCarrinho,
         calcularSubtotal,
         aplicarDescontoItem,
@@ -156,6 +160,7 @@ export default function PDV() {
     const produtosComPizza: ProdutoPDV[] = [
         ...produtos,
         ...linhasPizza.map(l => ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV),
+        ...produtosCombo.map(c => ({ ...c, categoria: 'Combos', urlImagem: c.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as unknown as ProdutoPDV),
     ]
 
     // Filtrar produtos
@@ -175,7 +180,8 @@ export default function PDV() {
             (!item.adicionaisSelecionados || item.adicionaisSelecionados.length === 0) &&
             !item.observacoes &&
             !item.variantId &&
-            !item.pizza
+            !item.pizza &&
+            !item.combo
         )
     }
 
@@ -184,6 +190,11 @@ export default function PDV() {
         // Pizza (módulo Pizzaria): abre a montagem
         if (produto.tipo === 'pizza' && index === undefined) {
             setMontandoPizza({ produto })
+            return
+        }
+        // Combo fechado (módulo Pizzaria): abre a montagem do combo
+        if ((produto as { ehCombo?: boolean }).ehCombo && index === undefined) {
+            setMontandoCombo({ produto })
             return
         }
         // Se foi passado um índice, apenas incrementar (não precisa verificar personalizações)
@@ -490,6 +501,12 @@ export default function PDV() {
                     simplified={true}
                     onAbrirModalDesconto={handleAbrirModalDesconto}
                     onAlterarQuantidade={alterarQuantidadeItem}
+                    onEditarCombo={(index) => {
+                        const item = carrinho[index]
+                        const produto = produtosComPizza.find(p => p.id === item?.produto.id)
+                        if (!item?.combo || !produto) return toast.error('Este combo não está mais à venda')
+                        setMontandoCombo({ produto, index, inicial: item.combo.entrada })
+                    }}
                     onEditarPizza={(index) => {
                         const item = carrinho[index]
                         const linha = linhasPizza.find(l => l.id === item?.produto.id)
@@ -539,6 +556,32 @@ export default function PDV() {
                             setMontandoPizza(null)
                         } catch (e) {
                             toast.error(e instanceof Error ? e.message : 'Não foi possível calcular a pizza')
+                        } finally {
+                            setPrecificandoPizza(false)
+                        }
+                    }}
+                />
+            )}
+
+            {/* Montagem de combo fechado (módulo Pizzaria) */}
+            {montandoCombo && combos.find(c => c.id === montandoCombo.produto.id) && (
+                <MontarComboModal
+                    combo={combos.find(c => c.id === montandoCombo.produto.id)!}
+                    cardapio={cardapioPizza}
+                    inicial={montandoCombo.inicial}
+                    rotuloConfirmar={precificandoPizza ? 'Calculando…' : montandoCombo.index !== undefined ? 'Salvar alterações' : 'Adicionar'}
+                    onFechar={() => setMontandoCombo(null)}
+                    onConfirmar={async (entrada) => {
+                        if (precificandoPizza) return
+                        setPrecificandoPizza(true)
+                        try {
+                            const { produto, index } = montandoCombo
+                            const anterior = index !== undefined ? carrinho[index] : undefined
+                            const combo = await precificarCombo(entrada, anterior?.quantidade ?? 1, anterior?.combo?.uid)
+                            adicionarCombo(produto, combo, anterior?.quantidade ?? 1, index)
+                            setMontandoCombo(null)
+                        } catch (e) {
+                            toast.error(e instanceof Error ? e.message : 'Não foi possível calcular o combo')
                         } finally {
                             setPrecificandoPizza(false)
                         }

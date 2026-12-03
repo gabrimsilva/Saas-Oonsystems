@@ -11,6 +11,7 @@
 
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { CardapioPizza, MontagemPizza } from '@/features/pizzaria/montagem'
+import { normalizarCombos, type ComboCardapio, type EntradaCombo } from '@/features/pizzaria/combos'
 import { normalizarConfigDelivery, type Atendimento, type ConfigDeliveryPublica, type EnderecoCheckout } from '@/features/delivery/delivery'
 import { supabase } from '@/lib/supabase'
 import { tenantId } from './tenant'
@@ -56,7 +57,7 @@ export interface NovoPedidoCatalogo {
   tipo_venda: TipoVenda
   forma_pagamento: FormaPagamentoPedido
   cliente: { nome: string; telefone: string; email?: string }
-  itens: Array<{ produto_id: string; variante_id?: string | null; quantidade: number; pizza?: MontagemPizza | null }>
+  itens: Array<{ produto_id: string; variante_id?: string | null; quantidade: number; pizza?: MontagemPizza | null; combo?: EntradaCombo | null }>
   observacoes?: string
   /** Delivery (módulo do Food): o servidor confere tudo */
   atendimento?: Atendimento
@@ -179,6 +180,16 @@ export const lojaOnlineService = {
       return null
     }
     return normalizarConfigDelivery(data)
+  },
+
+  /** Combos fechados à venda agora (módulo Pizzaria); [] sem o módulo */
+  async buscarCombos(estabelecimentoId: string): Promise<ComboCardapio[]> {
+    const { data, error } = await supabase.rpc('catalogo_combos', { p_estabelecimento_id: estabelecimentoId })
+    if (error) {
+      console.error('Erro ao carregar os combos:', error)
+      return []
+    }
+    return normalizarCombos(data)
   },
 
   /** Cardápio de pizza (módulo Pizzaria); null se a loja não tem o módulo */

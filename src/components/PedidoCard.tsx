@@ -54,7 +54,7 @@ export default function PedidoCard({ pedido, onStatusChange, onCancelar, isDragg
   // Kanban Food (modalidade Food + Delivery): etapas por atendimento, ícones e entregador
   const food = useKanbanFood()
   const proxima = food ? proximaEtapaFood(pedido.status, !!pedido.entrega_domicilio) : PROXIMA_ETAPA[pedido.status]
-  const temPizza = Array.isArray(pedido.itens) && pedido.itens.some((i: unknown) => !!(i as { pizza?: unknown })?.pizza)
+  const temPizza = Array.isArray(pedido.itens) && pedido.itens.some((i: unknown) => !!(i as { pizza?: unknown })?.pizza || !!(i as { combo?: { detalhes?: string[] } })?.combo?.detalhes?.some(d => d.startsWith('Pizza')))
   const entregaFood = food && pedido.entrega_domicilio ? food.entregaDoPedido((pedido as { id?: string }).id ?? '') : undefined
   const [showDetalhesModal, setShowDetalhesModal] = useState(false)
   const [showCancelarModal, setShowCancelarModal] = useState(false)

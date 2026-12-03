@@ -84,6 +84,47 @@ export interface PizzaLinha {
   categorias_sabor: string[]
 }
 
+/** Item de combo no cadastro */
+export interface ItemComboCadastro {
+  id?: string
+  tipo: 'pizza' | 'produto' | 'escolha'
+  produto_id: string | null
+  tamanho_id: string | null
+  rotulo: string | null
+  quantidade: number
+  /** Opções do item "escolha" (produtos comuns) */
+  opcoes: string[]
+}
+
+export interface PizzaCombo {
+  id: string
+  nome: string
+  descricao: string | null
+  imagem_path: string | null
+  preco: number
+  vigencia_inicio: string | null
+  vigencia_fim: string | null
+  ordem: number
+  ativo: boolean
+  itens: ItemComboCadastro[]
+}
+
+/** Confere o combo antes de salvar; mensagem de erro ou null */
+export function validarComboCadastro(c: Omit<PizzaCombo, 'id'>): string | null {
+  if (!c.nome.trim()) return 'Informe o nome do combo'
+  if (!(c.preco > 0)) return 'Informe o preço do combo'
+  if (c.vigencia_inicio && c.vigencia_fim && c.vigencia_fim < c.vigencia_inicio) return 'O fim da vigência é antes do início'
+  if (c.itens.length === 0) return 'Inclua ao menos um item no combo'
+  for (const [n, i] of c.itens.entries()) {
+    const pos = `Item ${n + 1}`
+    if (!Number.isInteger(i.quantidade) || i.quantidade < 1 || i.quantidade > 20) return `${pos}: quantidade de 1 a 20`
+    if (i.tipo === 'pizza' && (!i.produto_id || !i.tamanho_id)) return `${pos}: escolha a pizza e o tamanho`
+    if (i.tipo === 'produto' && !i.produto_id) return `${pos}: escolha o produto`
+    if (i.tipo === 'escolha' && (!i.rotulo?.trim() || i.opcoes.length < 2)) return `${pos}: dê um nome e marque ao menos 2 opções`
+  }
+  return null
+}
+
 type SemId<T> = Omit<T, 'id'> & { id?: string }
 
 function falha(acao: string, error: { message: string; code?: string } | null): never {
@@ -384,6 +425,87 @@ export const pizzariaService = {
     const id = (data as { id: string }).id
     await salvarPrecos('pizza_complemento_precos', 'complemento_id', id, c.precos)
     return id
+  },
+
+  // ------------------------------------------------------------ combos
+  async listarCombos(): Promise<PizzaCombo[]> {
+    const { data, error } = await supabase
+      .from('pizza_combos')
+      .select('id, nome, descricao, imagem_path, preco, vigencia_inicio, vigencia_fim, ordem, ativo, itens:pizza_combo_itens(id, tipo, produto_id, tamanho_id, rotulo, quantidade, ordem, opcoes:pizza_combo_item_opcoes(produto_id, ordem))')
+      .eq('estabelecimento_id', tenantId())
+      .order('ordem')
+      .order('nome')
+    if (error) falha('Erro ao carregar os combos', error)
+    return ((data ?? []) as Array<Record<string, unknown>>).map((c) => ({
+      ...(c as unknown as PizzaCombo),
+      preco: Number(c.preco) || 0,
+      itens: ((c.itens as Array<Record<string, unknown>>) ?? [])
+        .sort((a, b) => Number(a.ordem) - Number(b.ordem))
+        .map((i) => ({
+          id: String(i.id),
+          tipo: i.tipo as ItemComboCadastro['tipo'],
+          produto_id: (i.produto_id as string) ?? null,
+          tamanho_id: (i.tamanho_id as string) ?? null,
+          rotulo: (i.rotulo as string) ?? null,
+          quantidade: Number(i.quantidade) || 1,
+          opcoes: ((i.opcoes as Array<{ produto_id: string; ordem: number }>) ?? []).sort((a, b) => a.ordem - b.ordem).map((o) => o.produto_id),
+        })),
+    }))
+  },
+
+  /** Salva o combo e refaz os itens (combos não guardam histórico: o pedido tem a cópia) */
+  async salvarCombo(c: Omit<PizzaCombo, 'id'> & { id?: string }): Promise<void> {
+    const erro = validarComboCadastro(c)
+    if (erro) throw new Error(erro)
+    const estab = tenantId()
+    const linha = {
+      nome: c.nome.trim(),
+      descricao: c.descricao?.trim() || null,
+      imagem_path: c.imagem_path || null,
+      preco: c.preco,
+      vigencia_inicio: c.vigencia_inicio || null,
+      vigencia_fim: c.vigencia_fim || null,
+      ordem: c.ordem,
+      ativo: c.ativo,
+      estabelecimento_id: estab,
+      atualizado_em: new Date().toISOString(),
+    }
+    const { data, error } = c.id
+      ? await supabase.from('pizza_combos').update(linha).eq('id', c.id).select('id').single()
+      : await supabase.from('pizza_combos').insert(linha).select('id').single()
+    if (error) falha('Erro ao salvar o combo', error)
+    const comboId = (data as { id: string }).id
+
+    const { error: erroApagar } = await supabase.from('pizza_combo_itens').delete().eq('combo_id', comboId)
+    if (erroApagar) falha('Erro ao salvar os itens do combo', erroApagar)
+    for (const [ordem, i] of c.itens.entries()) {
+      const { data: item, error: erroItem } = await supabase
+        .from('pizza_combo_itens')
+        .insert({
+          combo_id: comboId,
+          estabelecimento_id: estab,
+          tipo: i.tipo,
+          produto_id: i.tipo === 'escolha' ? null : i.produto_id,
+          tamanho_id: i.tipo === 'pizza' ? i.tamanho_id : null,
+          rotulo: i.tipo === 'escolha' ? i.rotulo?.trim() : null,
+          quantidade: i.quantidade,
+          ordem,
+        })
+        .select('id')
+        .single()
+      if (erroItem) falha('Erro ao salvar os itens do combo', erroItem)
+      if (i.tipo === 'escolha' && i.opcoes.length) {
+        const { error: erroOp } = await supabase.from('pizza_combo_item_opcoes').insert(
+          i.opcoes.map((produto_id, o) => ({ item_id: (item as { id: string }).id, produto_id, estabelecimento_id: estab, ordem: o })),
+        )
+        if (erroOp) falha('Erro ao salvar as opções do combo', erroOp)
+      }
+    }
+  },
+
+  async excluirCombo(id: string): Promise<void> {
+    const { error } = await supabase.from('pizza_combos').delete().eq('id', id)
+    if (error) falha('Erro ao excluir o combo', error)
   },
 
   async excluirComplemento(id: string): Promise<void> {

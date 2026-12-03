@@ -9,7 +9,7 @@ describe('menu da Pizzaria', () => {
     const grupo = filtrarMenu(() => true).find((g) => g.itens.some((i) => i.id === 'pizzaria'))
     expect(grupo?.titulo).toBe('Catálogo e estoque')
     const item = grupo!.itens.find((i) => i.id === 'pizzaria')!
-    expect(item.submenu?.map((s) => s.titulo)).toEqual(['Pizzas no cardápio', 'Tamanhos', 'Sabores', 'Bordas', 'Adicionais', 'Configurações'])
+    expect(item.submenu?.map((s) => s.titulo)).toEqual(['Pizzas no cardápio', 'Tamanhos', 'Sabores', 'Bordas', 'Adicionais', 'Combos', 'Configurações'])
   })
 
   it('some inteiro sem permissão (módulo desligado ou perfil Operador)', () => {

@@ -61,17 +61,25 @@ export default function MontarPizzaModal({
   rotuloConfirmar = 'Adicionar',
   onConfirmar,
   onFechar,
+  combo,
 }: {
   cardapio: CardapioPizza
   linha: LinhaPizza
   inicial?: { montagem: MontagemPizza; quantidade: number }
   rotuloConfirmar?: string
+  /** Pizza dentro de combo fechado: tamanho fixo, sem borda/adicionais, sem preço */
+  combo?: { tamanhoId: string }
   onConfirmar: (montagem: MontagemPizza, quantidade: number) => void
   onFechar: () => void
 }) {
-  const tamanhos = useMemo(() => tamanhosDaLinha(cardapio, linha.id), [cardapio, linha.id])
+  const tamanhos = useMemo(
+    () => tamanhosDaLinha(cardapio, linha.id).filter((t) => !combo || t.id === combo.tamanhoId),
+    [cardapio, linha.id, combo],
+  )
   const [m, setM] = useState<MontagemPizza>(() =>
-    inicial?.montagem ?? montagemVazia(tamanhos.length === 1 ? tamanhos[0].id : ''),
+    inicial?.montagem
+      ? { ...inicial.montagem, ...(combo ? { tamanho_id: combo.tamanhoId, borda_id: null, adicionais: [] } : {}) }
+      : montagemVazia(combo ? combo.tamanhoId : tamanhos.length === 1 ? tamanhos[0].id : ''),
   )
   const [quantidade, setQuantidade] = useState(inicial?.quantidade ?? 1)
   const [busca, setBusca] = useState('')
@@ -142,7 +150,10 @@ export default function MontarPizzaModal({
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
-          {/* 1. Tamanho */}
+          {/* 1. Tamanho (fixo no combo) */}
+          {combo ? (
+            <p className="text-sm text-muted-foreground">Tamanho do combo: <strong className="text-foreground">{tamanho?.nome ?? '—'}</strong>. Combo fechado: sem borda e sem adicionais.</p>
+          ) : (
           <Secao numero={1} titulo="Tamanho" ok={!!tamanho}>
             {tamanhos.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum tamanho disponível no momento.</p>
@@ -172,6 +183,7 @@ export default function MontarPizzaModal({
               </div>
             )}
           </Secao>
+          )}
 
           {/* 2. Sabores */}
           {tamanho && (
@@ -229,14 +241,14 @@ export default function MontarPizzaModal({
                             </span>
                           )}
                         </span>
-                        <span className="shrink-0 text-sm font-semibold tabular-nums">{reais(precoNo(s.precos))}</span>
+                        {!combo && <span className="shrink-0 text-sm font-semibold tabular-nums">{reais(precoNo(s.precos))}</span>}
                       </button>
                     </li>
                   )
                 })}
                 {saboresVisiveis.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Nenhum sabor encontrado.</li>}
               </ul>
-              {m.sabores.length > 1 && (
+              {m.sabores.length > 1 && !combo && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   {cardapio.regra_preco === 'maior' ? 'Pizza com mais de um sabor: vale o preço do sabor mais caro.' : 'Pizza com mais de um sabor: vale a média dos preços.'}
                 </p>
@@ -245,7 +257,7 @@ export default function MontarPizzaModal({
           )}
 
           {/* 3. Borda */}
-          {tamanho && bordas.length > 0 && (
+          {tamanho && !combo && bordas.length > 0 && (
             <Secao numero={3} titulo="Borda" ok>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Borda">
                 {[{ id: null as string | null, nome: 'Sem borda', preco: 0 }, ...bordas.map((b) => ({ id: b.id as string | null, nome: b.nome, preco: precoNo(b.precos) }))].map((b) => {
@@ -269,7 +281,7 @@ export default function MontarPizzaModal({
           )}
 
           {/* 4. Adicionais */}
-          {tamanho && adicionais.length > 0 && (
+          {tamanho && !combo && adicionais.length > 0 && (
             <Secao numero={4} titulo="Adicionais" ok opcional>
               <ul className="divide-y divide-border rounded-lg border border-border">
                 {adicionais.map((a) => {
@@ -331,10 +343,10 @@ export default function MontarPizzaModal({
         <div className="space-y-2 border-t border-border bg-card px-5 py-3">
           {tentou && erro && <p role="alert" className="text-sm font-medium text-destructive">{erro}</p>}
           <div className="flex items-center gap-3">
-            <Contador valor={quantidade} min={1} max={99} rotulo="pizzas" onChange={setQuantidade} />
+            {!combo && <Contador valor={quantidade} min={1} max={99} rotulo="pizzas" onChange={setQuantidade} />}
             <Button className="h-11 flex-1 justify-between text-base" onClick={confirmar} aria-disabled={!!erro}>
               <span>{rotuloConfirmar}</span>
-              <span className="tabular-nums">{preco ? reais(preco.total) : '—'}</span>
+              {!combo && <span className="tabular-nums">{preco ? reais(preco.total) : '—'}</span>}
             </Button>
           </div>
         </div>

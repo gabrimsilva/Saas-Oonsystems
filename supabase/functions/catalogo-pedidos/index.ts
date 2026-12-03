@@ -181,8 +181,8 @@ async function criarPedido(req: Request, body: any) {
     throw new ErroCliente('Vendas no atacado não estão disponíveis nesta loja.')
   }
 
-  // Produtos: ativos e todos desta loja
-  const produtoIds = [...new Set(entrada.itens.map((i) => i.produto_id))]
+  // Produtos: ativos e todos desta loja (combos são conferidos à parte)
+  const produtoIds = [...new Set(entrada.itens.filter((i) => !i.combo).map((i) => i.produto_id))]
   const { data: produtos, error: errProdutos } = await db
     .from('produtos')
     .select('id, nome, preco, preco_promocional, preco_online, preco_atacado, categoria_nome, requires_stock, ativo, tipo')
@@ -237,7 +237,22 @@ async function criarPedido(req: Request, body: any) {
 
   // Pizzas: o banco confere a montagem e calcula o preço (pizza_precificar)
   const pizzas = new Map<object, any>()
+  // Combos fechados: o banco confere a montagem e devolve o preço do combo
+  const combos = new Map<object, any>()
   for (const item of entrada.itens) {
+    if (!item.combo) continue
+    const { data: calculado, error: errCombo } = await db.rpc('combo_precificar', {
+      p_estabelecimento_id: entrada.estabelecimentoId,
+      p_entrada: { ...item.combo, quantidade: item.quantidade },
+    })
+    if (errCombo) {
+      if (errCombo.code === 'P0001') throw new ErroCliente(errCombo.message, 409)
+      throw errCombo
+    }
+    combos.set(item, calculado)
+  }
+  for (const item of entrada.itens) {
+    if (item.combo) continue
     const p = mapaProdutos.get(item.produto_id)!
     if ((p.tipo === 'pizza') !== !!item.pizza) throw new ErroCliente('Um dos itens mudou no cardápio. Atualize a página.')
     if (!item.pizza) continue
@@ -256,6 +271,22 @@ async function criarPedido(req: Request, body: any) {
   // Itens com preço do servidor
   let subtotal = 0
   const itensPedido = entrada.itens.map((item) => {
+    const combo = combos.get(item)
+    if (combo) {
+      const unitario = centavos(Number(combo.preco_unitario))
+      const totalItem = centavos(unitario * item.quantidade)
+      subtotal = centavos(subtotal + totalItem)
+      return {
+        produto_id: combo.combo.id,
+        variantId: null,
+        variante_nome: null,
+        quantidade: item.quantidade,
+        preco_unitario: unitario,
+        subtotal: totalItem,
+        produto: { id: combo.combo.id, nome: combo.combo.nome, preco: unitario, categoria_nome: 'Combos' },
+        combo: { ...combo, uid: crypto.randomUUID(), entrada: item.combo },
+      }
+    }
     const p = mapaProdutos.get(item.produto_id)!
     const pizza = pizzas.get(item)
     if (pizza) {
@@ -417,7 +448,7 @@ async function criarPedido(req: Request, body: any) {
         pagamento_online: false,
         total: Number(pedido.total),
         observacoes: entrada.observacoes,
-        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: i.pizza?.detalhes })),
+        itens: itensPedido.map((i) => ({ nome: i.produto.nome, quantidade: i.quantidade, subtotal: i.subtotal, detalhes: (i as any).pizza?.detalhes ?? (i as any).combo?.detalhes })),
         // Linhas de entrega/retirada só para lojas com o módulo Delivery
         ...(delivery ? {
         entrega: atendimento.atendimento === 'entrega',
@@ -650,7 +681,7 @@ async function confirmarPedido(body: any) {
       quantidade: i.quantidade,
       preco_unitario: i.preco_unitario,
       subtotal: i.subtotal,
-      detalhes: i.pizza?.detalhes,
+      detalhes: i.pizza?.detalhes ?? i.combo?.detalhes,
     })),
     // Atendimento (sem dados pessoais além do bairro)
     entrega: !!pedido.entrega_domicilio,

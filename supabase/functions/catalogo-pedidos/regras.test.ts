@@ -29,8 +29,8 @@ Deno.test('agrupa itens repetidos do mesmo produto e variante', () => {
     ],
   })
   assertEquals(e.itens, [
-    { produto_id: PROD, variante_id: VAR, quantidade: 4, pizza: null },
-    { produto_id: PROD, variante_id: null, quantidade: 1, pizza: null },
+    { produto_id: PROD, variante_id: VAR, quantidade: 4, pizza: null, combo: null },
+    { produto_id: PROD, variante_id: null, quantidade: 1, pizza: null, combo: null },
   ])
 })
 
@@ -196,4 +196,28 @@ Deno.test('delivery: troco só em dinheiro e precisa cobrir o total', () => {
 Deno.test('delivery: endereço com CEP ou UF inválidos é recusado', () => {
   assertThrows(() => validarEntradaCriar({ ...base(), atendimento: 'entrega', endereco: { ...end, cep: '123' } }), ErroCliente, 'CEP')
   assertThrows(() => validarEntradaCriar({ ...base(), atendimento: 'entrega', endereco: { ...end, uf: 'Paraná' } }), ErroCliente, 'UF')
+})
+
+// ---------------------------------------------------------------- combos
+const COMBO = '88888888-8888-4888-8888-888888888888'
+const ITEM = '99999999-9999-4999-8999-999999999999'
+
+Deno.test('combo: aceita o formato e junta combos iguais', () => {
+  const combo = (sabores: string[]) => ({ itens: [{ item_id: ITEM, pizzas: [{ sabores, observacoes: '' }] }] })
+  const e = validarEntradaCriar({ ...base(), itens: [
+    { produto_id: COMBO, quantidade: 1, combo: combo([S1, S2]) },
+    { produto_id: COMBO, quantidade: 1, combo: combo([S2, S1]) },
+  ] })
+  assertEquals(e.itens.length, 1)
+  assertEquals(e.itens[0].quantidade, 2)
+  assertEquals(e.itens[0].combo?.combo_id, COMBO)
+})
+
+Deno.test('combo fechado: recusa borda e adicionais; preço nunca vem do navegador', () => {
+  const comCombo = (combo: unknown) => ({ ...base(), itens: [{ produto_id: COMBO, quantidade: 1, combo }] })
+  assertThrows(() => validarEntradaCriar(comCombo({ itens: [{ item_id: ITEM, pizzas: [{ sabores: [S1], borda_id: S2 }] }] })), ErroCliente, 'não tem borda')
+  assertThrows(() => validarEntradaCriar(comCombo({ itens: [{ item_id: ITEM, pizzas: [{ sabores: [S1], adicionais: [{ id: AD, quantidade: 1 }] }] }] })), ErroCliente, 'não tem borda')
+  assertThrows(() => validarEntradaCriar(comCombo({ itens: [{ item_id: 'x' }] })), ErroCliente)
+  const e = validarEntradaCriar(comCombo({ preco: 0.01, itens: [{ item_id: ITEM, escolhas: [S1] }] }))
+  assertEquals(Object.keys(e.itens[0].combo!).sort(), ['combo_id', 'itens'])
 })

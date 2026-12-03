@@ -5,7 +5,8 @@ import { printJobService } from "@/services/printJobService"
 import { type ItemCarrinhoPDV } from '@/components/pdv/types'
 import { sanitizeFreeText } from '@/utils/sanitizacao'
 import type { PagamentoDivididoResolvido } from '@/utils/pagamentoDividido'
-import { pizzaComQuantidade } from '@/features/pizzaria/vendaPizza'
+import { comboComQuantidade, pizzaComQuantidade } from '@/features/pizzaria/vendaPizza'
+import { itensParaEstoque } from '@/features/pizzaria/itemPizza'
 
 /**
  * Dados de pagamento da venda
@@ -115,7 +116,7 @@ export function useFinalizarVendaPDV() {
           nome: item.produto.nome,
           preco: item.produto.preco,
           // Pizza: custo da montagem (null = não informado, fica fora do lucro)
-          custo: item.pizza ? item.pizza.custo_unitario : item.produto.custo || 0, // ✅ Incluir custo para cálculo de lucro
+          custo: item.pizza ? item.pizza.custo_unitario : item.combo ? item.combo.custo_unitario : item.produto.custo || 0, // ✅ Incluir custo para cálculo de lucro
           categoria: item.produto.categoria,
           imagem_path: item.produto.urlImagem
         },
@@ -128,6 +129,8 @@ export function useFinalizarVendaPDV() {
         produtosCombo: item.produtosCombo || undefined,
         // Pizza: o banco confere e regrava esta cópia ao salvar a venda
         pizza: item.pizza ? pizzaComQuantidade(item.pizza, item.quantidade) : undefined,
+        // Combo: o banco confere e regrava esta cópia (inclui a lista de estoque)
+        combo: item.combo ? comboComQuantidade(item.combo, item.quantidade) : undefined,
         precoUnitario: item.precoUnitario,
         precoTotal: item.precoTotal
       }))
@@ -163,14 +166,9 @@ export function useFinalizarVendaPDV() {
       // VALIDAR ESTOQUE ANTES DE FINALIZAR VENDA.
       // Mesma regra usada pelas comandas e pelo delivery (respeita
       // produtos.requires_stock e valida por variante quando houver).
-      await stockService.validarEstoqueVenda(
-        carrinho.map(item => ({
-          produtoId: item.produto.id,
-          quantidade: item.quantidade,
-          variantId: item.variantId,
-          nome: item.produto.nome
-        }))
-      )
+      // Combo vira os produtos dele; pizza não baixa estoque
+      const itensEstoque = itensParaEstoque(carrinho)
+      await stockService.validarEstoqueVenda(itensEstoque)
 
       // Salvar venda (só se estoque validado)
       const vendaSalva = await vendaService.salvar(dadosVenda)
@@ -193,11 +191,10 @@ export function useFinalizarVendaPDV() {
       }
 
       // Dar baixa no estoque para cada produto
-      for (const item of carrinho) {
+      for (const item of itensEstoque) {
         try {
-          // ✅ CORREÇÃO: Passar parâmetros na ordem correta, incluindo variantId
           await stockService.darBaixaEmVenda(
-            item.produto.id,      // productId
+            item.produtoId,       // productId
             item.quantidade,      // quantity
             item.variantId,       // variantId (pode ser undefined)
             'SALE',               // refType
@@ -205,7 +202,7 @@ export function useFinalizarVendaPDV() {
           )
         } catch (error) {
           // Se falhar baixa, erro crítico - não deve acontecer pois já validamos
-          console.error(`ERRO CRÍTICO ao dar baixa no estoque do produto ${item.produto.nome}:`, error)
+          console.error(`ERRO CRÍTICO ao dar baixa no estoque do produto ${item.nome}:`, error)
           throw new Error(`Falha ao dar baixa no estoque: ${error instanceof Error ? error.message : 'Erro desconhecido'}`)
         }
       }

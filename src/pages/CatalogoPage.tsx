@@ -28,6 +28,8 @@ import { chaveTelefoneLoja } from '@/services/tenant'
 import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
 import { precoAPartirDe, precoDaMontagem, type CardapioPizza, type MontagemPizza } from '@/features/pizzaria/montagem'
 import type { ConfigDeliveryPublica } from '@/features/delivery/delivery'
+import MontarComboModal from '@/features/pizzaria/MontarComboModal'
+import type { ComboCardapio, EntradaCombo } from '@/features/pizzaria/combos'
 
 const FORMAS_NA_ENTREGA: FormaPagamentoPedido[] = ['pix', 'dinheiro', 'cartao_debito', 'cartao_credito']
 
@@ -79,6 +81,9 @@ export default function CatalogoPage() {
   const [cardapioPizza, setCardapioPizza] = useState<CardapioPizza | null>(null)
   // Delivery (módulo do Food): entrega/retirada, taxa, horário
   const [delivery, setDelivery] = useState<ConfigDeliveryPublica | null>(null)
+  // Combos fechados (módulo Pizzaria)
+  const [combos, setCombos] = useState<ComboCardapio[]>([])
+  const [montandoCombo, setMontandoCombo] = useState<{ combo: ComboCardapio; inicial?: EntradaCombo; chave?: string; quantidade?: number } | null>(null)
   const [montando, setMontando] = useState<{ produto: ProdutoCatalogo; inicial?: { montagem: MontagemPizza; quantidade: number }; chave?: string } | null>(null)
 
   // Carregar dados iniciais
@@ -94,7 +99,7 @@ export default function CatalogoPage() {
 
       // O visitante enxerga produtos e categorias de todas as lojas: filtrar
       // sempre pela loja do slug.
-      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery] = await Promise.all([
+      const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery, listaCombos] = await Promise.all([
         // Colunas explícitas: o visitante não tem acesso ao custo
         supabase
           .from('produtos')
@@ -125,7 +130,8 @@ export default function CatalogoPage() {
         // "Mais vendidos": só a quantidade vendida por produto desta loja
         supabase.rpc('catalogo_mais_vendidos', { p_estabelecimento_id: estabId }),
         lojaOnlineService.buscarCardapioPizza(estabId),
-        lojaOnlineService.buscarDelivery(estabId)
+        lojaOnlineService.buscarDelivery(estabId),
+        lojaOnlineService.buscarCombos(estabId)
       ])
 
       if (produtosResult.error) throw produtosResult.error
@@ -194,6 +200,21 @@ export default function CatalogoPage() {
 
       setCardapioPizza(cardapio)
       setDelivery(configDelivery)
+      setCombos(listaCombos)
+      // Combos entram na vitrine como cards de preço fixo
+      produtosCatalogo.push(...listaCombos.map((c): ProdutoCatalogo => ({
+        id: c.id,
+        nome: c.nome,
+        descricao: c.descricao || '',
+        preco: c.preco,
+        precoOnline: null,
+        precoAtacado: null,
+        categoria: 'Combos',
+        urlImagem: c.imagem || '/placeholder-food.svg',
+        estoqueDisponivel: true,
+        controlaEstoque: false,
+        combo: true,
+      })))
       setProdutos(produtosCatalogo)
       setCategorias(categoriasResult.data || [])
       setLojaConfig(configLoja)
@@ -227,9 +248,14 @@ export default function CatalogoPage() {
       setMontando({ produto })
       return
     }
+    if (produto.combo) {
+      const combo = combos.find(c => c.id === produto.id)
+      if (combo) setMontandoCombo({ combo })
+      return
+    }
     setProdutoSelecionado(produto)
     setModalDetalhesAberto(true)
-  }, [])
+  }, [combos])
 
   const handleFecharModal = () => {
     setModalDetalhesAberto(false)
@@ -243,6 +269,7 @@ export default function CatalogoPage() {
     () =>
       carrinho.itens.reduce((soma, item) => {
         const produto = produtosPorId.get(item.produtoId)
+        if (produto && item.combo) return soma + produto.preco * item.quantidade
         if (produto && item.pizza) {
           return soma + (cardapioPizza ? precoDaMontagem(cardapioPizza, item.produtoId, item.pizza, item.quantidade)?.total ?? 0 : 0)
         }
@@ -495,6 +522,33 @@ export default function CatalogoPage() {
         />
       )}
 
+      {/* Montagem de combo fechado (módulo Pizzaria) */}
+      {montandoCombo && (
+        <MontarComboModal
+          combo={montandoCombo.combo}
+          cardapio={cardapioPizza}
+          inicial={montandoCombo.inicial}
+          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montandoCombo.chave ? 'Salvar alterações' : 'Adicionar ao carrinho'}
+          onFechar={() => setMontandoCombo(null)}
+          onConfirmar={(entrada) => {
+            const { combo, chave, quantidade } = montandoCombo
+            setMontandoCombo(null)
+            if (!pedidosAtivos) {
+              toast('Esta loja não está recebendo pedidos pelo site no momento.')
+              return
+            }
+            const item: ItemCarrinhoCatalogo = { produtoId: combo.id, varianteId: null, varianteNome: null, quantidade: quantidade ?? 1, combo: entrada }
+            if (chave) {
+              carrinho.substituir(chave, item)
+              toast.success('Combo atualizado')
+            } else {
+              carrinho.adicionar(item)
+              toast.success(`${combo.nome} adicionado ao carrinho`)
+            }
+          }}
+        />
+      )}
+
       {/* Carrinho (loja recebendo pedidos pelo catálogo) */}
       {pedidosAtivos && estabelecimento && (
         <>
@@ -524,6 +578,13 @@ export default function CatalogoPage() {
             produtos={produtosPorId}
             cardapioPizza={cardapioPizza}
             delivery={delivery}
+            combos={combos}
+            onEditarCombo={(chave, item) => {
+              const combo = combos.find(c => c.id === item.produtoId)
+              if (!combo || !item.combo) return
+              setCarrinhoAberto(false)
+              setMontandoCombo({ combo, chave, inicial: item.combo, quantidade: item.quantidade })
+            }}
             onEditarPizza={(chave, item) => {
               const produto = produtosPorId.get(item.produtoId)
               if (!produto || !item.pizza) return

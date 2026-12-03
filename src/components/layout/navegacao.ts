@@ -5,6 +5,7 @@
  */
 
 import {
+  Gift,
   Bike,
   CircleDashed,
   LayoutGrid,
@@ -109,6 +110,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
           { id: 'pizzaria-sabores', titulo: 'Sabores', icone: Pizza },
           { id: 'pizzaria-bordas', titulo: 'Bordas', icone: CircleDashed },
           { id: 'pizzaria-adicionais', titulo: 'Adicionais', icone: Sparkles },
+          { id: 'pizzaria-combos', titulo: 'Combos', icone: Gift },
           { id: 'pizzaria-configuracoes', titulo: 'Configurações', icone: Settings2 },
         ],
       },

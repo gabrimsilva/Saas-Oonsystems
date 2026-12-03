@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ArrowLeft, Banknote, CreditCard, Loader2, Minus, Pencil, Plus, QrCode, ShoppingBag, Trash2, Wallet } from "lucide-react"
 import { descreverMontagem, precoDaMontagem, validarMontagem, type CardapioPizza } from "@/features/pizzaria/montagem"
+import { descreverCombo, faltaNoCombo, type ComboCardapio } from "@/features/pizzaria/combos"
 import {
   atendimentoPadrao,
   bloqueioDosPedidos,
@@ -46,6 +47,10 @@ interface CarrinhoCatalogoSheetProps {
   onEditarPizza?: (chave: string, item: ItemCarrinhoCatalogo) => void
   /** Delivery (módulo do Food); null = checkout como sempre (só retirada) */
   delivery?: ConfigDeliveryPublica | null
+  /** Combos fechados à venda (módulo Pizzaria) */
+  combos?: ComboCardapio[]
+  /** Reabre a montagem de um combo do carrinho */
+  onEditarCombo?: (chave: string, item: ItemCarrinhoCatalogo) => void
   modo: TipoVenda
   config: ConfigCatalogoPublica
   /** Formas aceitas na retirada/entrega (Configurações > Pagamento), usadas sem pagamento online */
@@ -95,6 +100,8 @@ export default function CarrinhoCatalogoSheet({
   cardapioPizza = null,
   onEditarPizza,
   delivery = null,
+  combos = [],
+  onEditarCombo,
   modo,
   config,
   formasNaEntrega,
@@ -165,6 +172,20 @@ export default function CarrinhoCatalogoSheet({
               detalhes: cardapioPizza ? descreverMontagem(cardapioPizza, item.pizza) : [],
             }
           }
+          if (item.combo) {
+            // Combo fechado: preço fixo; 0 = algo saiu do cardápio (editar ou remover)
+            const combo = combos.find(c => c.id === item.produtoId)
+            const valido = !!combo && !faltaNoCombo(combo, item.combo, cardapioPizza)
+            return {
+              item,
+              chave: chaveItem(item),
+              produto,
+              unitario: valido ? combo!.preco : 0,
+              total: valido ? combo!.preco * item.quantidade : 0,
+              disponivel: null,
+              detalhes: combo ? descreverCombo(combo, item.combo, cardapioPizza) : [],
+            }
+          }
           const unitario = precoUnitario(produto, modo)
           return {
             item,
@@ -177,7 +198,7 @@ export default function CarrinhoCatalogoSheet({
           }
         })
         .filter((l): l is NonNullable<typeof l> => l !== null),
-    [itens, produtos, modo, cardapioPizza]
+    [itens, produtos, modo, cardapioPizza, combos]
   )
 
   const total = linhas.reduce((soma, l) => soma + l.total, 0)
@@ -233,6 +254,7 @@ export default function CarrinhoCatalogoSheet({
           variante_id: l.item.varianteId,
           quantidade: l.item.quantidade,
           pizza: l.item.pizza ?? null,
+          combo: l.item.combo ?? null,
         })),
         observacoes: observacoes.trim() || undefined,
         ...(delivery
@@ -314,10 +336,19 @@ export default function CarrinhoCatalogoSheet({
                     <p className="text-xs text-muted-foreground mt-0.5">{formatarReais(l.unitario)} / un.</p>
                     {l.unitario <= 0 && (
                       <p className="text-xs text-destructive font-medium mt-1" role="alert">
-                        {l.item.pizza
-                          ? "Algo desta pizza saiu do cardápio. Edite ou remova."
+                        {l.item.pizza || l.item.combo
+                          ? `Algo ${l.item.combo ? "deste combo" : "desta pizza"} saiu do cardápio. Edite ou remova.`
                           : "Indisponível para pedido online. Remova este item."}
                       </p>
+                    )}
+                    {l.item.combo && onEditarCombo && combos.some(c => c.id === l.item.produtoId) && (
+                      <button
+                        type="button"
+                        onClick={() => onEditarCombo(l.chave, l.item)}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" /> Editar combo
+                      </button>
                     )}
                     {l.item.pizza && onEditarPizza && cardapioPizza && (
                       <button
@@ -352,7 +383,7 @@ export default function CarrinhoCatalogoSheet({
                           size="sm"
                           className="h-7 w-7 p-0 rounded-full"
                           onClick={() => onAlterarQuantidade(l.chave, l.item.quantidade + 1)}
-                          disabled={(l.disponivel !== null && l.item.quantidade >= l.disponivel) || (!!l.item.pizza && l.item.quantidade >= 99)}
+                          disabled={(l.disponivel !== null && l.item.quantidade >= l.disponivel) || ((!!l.item.pizza || !!l.item.combo) && l.item.quantidade >= 99)}
                           aria-label={`Aumentar ${l.produto.nome}`}
                         >
                           <Plus className="h-3.5 w-3.5" />

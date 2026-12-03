@@ -37,6 +37,8 @@ interface CarrinhoPDVProps {
   simplified?: boolean
   /** Reabre a montagem de uma pizza do carrinho (módulo Pizzaria) */
   onEditarPizza?: (index: number) => void
+  /** Reabre a montagem de um combo do carrinho */
+  onEditarCombo?: (index: number) => void
   /** Callback para abrir modal de desconto do item */
   onAbrirModalDesconto?: (index: number) => void
   /** Callback para alterar quantidade diretamente */
@@ -77,7 +79,8 @@ export default function CarrinhoPDV({
   onFinalizarPedido,
   onAbrirModalDesconto,
   onAlterarQuantidade,
-  onEditarPizza
+  onEditarPizza,
+  onEditarCombo
 }: CarrinhoPDVProps) {
   const [editandoQuantidade, setEditandoQuantidade] = useState<number | null>(null)
   const [quantidadeTemp, setQuantidadeTemp] = useState<string>('')
@@ -178,6 +181,11 @@ export default function CarrinhoPDV({
                           {detalhesPizza(item)?.map((linha, i) => (
                             <p key={`pz-${i}`} className={linha.startsWith('Sem:') ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}>{linha}</p>
                           ))}
+                          {item.combo && onEditarCombo && (
+                            <button type="button" onClick={() => onEditarCombo(index)} className="text-xs font-medium text-primary hover:underline">
+                              Editar combo
+                            </button>
+                          )}
                           {item.pizza && onEditarPizza && (
                             <button type="button" onClick={() => onEditarPizza(index)} className="text-xs font-medium text-primary hover:underline">
                               Editar pizza
@@ -251,7 +259,7 @@ export default function CarrinhoPDV({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => onRemoverItem(item.produto.id, (item.pizza || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
+                        onClick={() => onRemoverItem(item.produto.id, (item.pizza || item.combo || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
                         className="h-8 w-8 p-0"
                       >
                         <Minus className="h-3 w-3" />
@@ -281,7 +289,7 @@ export default function CarrinhoPDV({
                       
                       <Button
                         size="sm"
-                        onClick={() => onAdicionarItem(item.produto.id, (item.pizza || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
+                        onClick={() => onAdicionarItem(item.produto.id, (item.pizza || item.combo || item.saboresSelecionados || item.tamanhoSelecionado || item.bordaSelecionada || item.adicionaisSelecionados) ? index : undefined)}
                         className="h-8 w-8 p-0"
                       >
                         <Plus className="h-3 w-3" />

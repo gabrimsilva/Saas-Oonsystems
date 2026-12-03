@@ -44,9 +44,12 @@ import { useAtalhos } from '@/hooks/useAtalhos'
 import { DIVISAO_INICIAL, resolverDivisao } from '@/utils/pagamentoDividido'
 import PagamentoDividido from '@/components/PagamentoDividido'
 import MontarPizzaModal from '@/features/pizzaria/MontarPizzaModal'
-import { nomeDoItemPizza, precificarPizza, useCardapioPizzaVenda, type PizzaDoItem } from '@/features/pizzaria/vendaPizza'
+import { nomeDoItemPizza, precificarCombo, precificarPizza, useCardapioPizzaVenda, type ComboDoItem, type PizzaDoItem } from '@/features/pizzaria/vendaPizza'
+import MontarComboModal from '@/features/pizzaria/MontarComboModal'
+import type { EntradaCombo } from '@/features/pizzaria/combos'
 import { detalhesPizza, detalhesPizzaHTML } from '@/features/pizzaria/itemPizza'
 import type { MontagemPizza } from '@/features/pizzaria/montagem'
+import { itensParaEstoque } from '@/features/pizzaria/itemPizza'
 
 interface ItemComanda {
   id: string
@@ -65,6 +68,8 @@ interface ItemComanda {
   variantLabel?: string
   /** Pizza montada (módulo Pizzaria): cópia com o preço oficial do banco */
   pizza?: PizzaDoItem
+  /** Combo fechado (módulo Pizzaria): cópia com o preço oficial do banco */
+  combo?: ComboDoItem
 }
 
 interface Comanda {
@@ -92,7 +97,8 @@ export default function Comandas() {
   // Estados dos produtos
   const [produtos, setProdutos] = useState<ProdutoPDV[]>([])
   // Pizzaria (módulo opcional): cards de pizza e a pizza sendo montada/editada
-  const { cardapio: cardapioPizza, linhas: linhasPizza } = useCardapioPizzaVenda()
+  const { cardapio: cardapioPizza, linhas: linhasPizza, combos, produtosCombo } = useCardapioPizzaVenda()
+  const [montandoCombo, setMontandoCombo] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: EntradaCombo } | null>(null)
   const [montandoPizza, setMontandoPizza] = useState<{ produto: ProdutoPDV; itemId?: string; inicial?: { montagem: MontagemPizza; quantidade: number } } | null>(null)
   const [precificandoPizza, setPrecificandoPizza] = useState(false)
   const [categorias, setCategorias] = useState<CategoriaSupabase[]>([])
@@ -189,7 +195,26 @@ export default function Comandas() {
   const produtosComPizza: ProdutoPDV[] = [
     ...produtos,
     ...linhasPizza.map(l => ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV),
+    ...produtosCombo.map(c => ({ ...c, categoria: 'Combos', urlImagem: c.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as unknown as ProdutoPDV),
   ]
+
+  /** Coloca (ou troca, ao editar) o combo na comanda selecionada */
+  const salvarComboNaComanda = (produto: ProdutoPDV, combo: ComboDoItem, quantidade: number, itemId?: string) => {
+    const item: ItemComanda = {
+      id: itemId ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+      produto: { ...produto, preco: combo.preco_unitario },
+      quantidade,
+      precoUnitario: combo.preco_unitario,
+      precoTotal: combo.preco_unitario * quantidade,
+      combo,
+    }
+    setComandas(prev => prev.map(comanda => {
+      if (comanda.numero !== comandaSelecionada) return comanda
+      const novosItens = itemId ? comanda.itens.map(i => (i.id === itemId ? item : i)) : [...comanda.itens, item]
+      return { ...comanda, itens: novosItens, total: calcularTotalComanda(novosItens), aberta: true }
+    }))
+    toast.success(itemId ? 'Combo atualizado' : 'Combo adicionado à comanda!')
+  }
   const produtoDaLinha = (id: string): ProdutoPDV | null => {
     const l = linhasPizza.find(x => x.id === id)
     return l ? ({ ...l, categoria: l.categoria_nome || 'Pizzas', urlImagem: l.imagem_path || '/placeholder-food.svg', saboresDisponiveis: false, quantidadeSabores: 0 }) as ProdutoPDV : null
@@ -214,6 +239,12 @@ export default function Comandas() {
   }
 
   const editarPizzaDaComanda = (item: ItemComanda) => {
+    if (item.combo) {
+      const produto = produtosComPizza.find(p => p.id === item.combo!.combo.id)
+      if (!produto) return toast.error('Este combo não está mais à venda')
+      setMontandoCombo({ produto, itemId: item.id, inicial: item.combo.entrada })
+      return
+    }
     const produto = item.pizza ? produtoDaLinha(item.pizza.entrada.produto_id) : null
     if (!item.pizza || !produto) return toast.error('Esta pizza não está mais no cardápio')
     const { produto_id: _produto, ...montagem } = item.pizza.entrada
@@ -236,6 +267,11 @@ export default function Comandas() {
     // Pizza (módulo Pizzaria): abre a montagem
     if (produto.tipo === 'pizza') {
       setMontandoPizza({ produto })
+      return
+    }
+    // Combo fechado (módulo Pizzaria)
+    if ((produto as { ehCombo?: boolean }).ehCombo) {
+      setMontandoCombo({ produto })
       return
     }
 
@@ -910,14 +946,8 @@ export default function Comandas() {
       // item a item e, se o terceiro item falhasse, os dois primeiros já tinham
       // sido baixados sem a comanda ser finalizada (baixa parcial).
       if (comandaBanco.itens && Array.isArray(comandaBanco.itens)) {
-        const itensEstoque = comandaBanco.itens
-          .filter((item: any) => item.produto?.id)
-          .map((item: any) => ({
-            produtoId: item.produto.id,
-            quantidade: item.quantidade || 1,
-            variantId: item.variantId || undefined,
-            nome: item.produto?.nome
-          }))
+        // Combo vira os produtos dele; pizza não baixa estoque
+        const itensEstoque = itensParaEstoque(comandaBanco.itens)
 
         // Fase 1 — validar (requires_stock é tratado dentro do service).
         // Lança e bloqueia a finalização se faltar saldo em qualquer item.
@@ -1361,6 +1391,32 @@ export default function Comandas() {
       </div>
 
       {/* Modal de Seleção de Variante */}
+      {/* Montagem de combo fechado (módulo Pizzaria) */}
+      {montandoCombo && combos.find(c => c.id === montandoCombo.produto.id) && (
+        <MontarComboModal
+          combo={combos.find(c => c.id === montandoCombo.produto.id)!}
+          cardapio={cardapioPizza}
+          inicial={montandoCombo.inicial}
+          rotuloConfirmar={precificandoPizza ? 'Calculando…' : montandoCombo.itemId ? 'Salvar alterações' : 'Adicionar à comanda'}
+          onFechar={() => setMontandoCombo(null)}
+          onConfirmar={async (entrada) => {
+            if (precificandoPizza) return
+            setPrecificandoPizza(true)
+            try {
+              const { produto, itemId } = montandoCombo
+              const anterior = itemId ? comandaAtual?.itens.find(i => i.id === itemId) : undefined
+              const combo = await precificarCombo(entrada, anterior?.quantidade ?? 1, anterior?.combo?.uid)
+              salvarComboNaComanda(produto, combo, anterior?.quantidade ?? 1, itemId)
+              setMontandoCombo(null)
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Não foi possível calcular o combo')
+            } finally {
+              setPrecificandoPizza(false)
+            }
+          }}
+        />
+      )}
+
       {/* Montagem de pizza (módulo Pizzaria) */}
       {montandoPizza && cardapioPizza && (
         <MontarPizzaModal
@@ -1705,7 +1761,7 @@ function DetalhesPizzaComanda({ item, onEditar }: { item: ItemComanda; onEditar?
       ))}
       {onEditar && (
         <button type="button" onClick={() => onEditar(item)} className="text-xs font-medium text-primary hover:underline">
-          Editar pizza
+          {item.combo ? 'Editar combo' : 'Editar pizza'}
         </button>
       )}
     </>

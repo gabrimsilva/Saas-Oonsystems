@@ -6,6 +6,7 @@
 
 import { vendaService } from './vendaService'
 import { stockService } from './stockService'
+import { itensParaEstoque } from '@/features/pizzaria/itemPizza'
 
 /**
  * Classe de serviço para gerenciar integração de pedidos delivery
@@ -51,14 +52,8 @@ class PedidoDeliveryService {
         // 2. VALIDAR ESTOQUE (mesma regra do PDV e das comandas).
         // Roda ANTES de criar a venda: se faltar saldo em qualquer item, nada
         // é persistido e nada é baixado.
-        await stockService.validarEstoqueVenda(
-          itens.map((item: any) => ({
-            produtoId: item.produto_id || item.produto?.id,
-            quantidade: item.quantidade || 1,
-            variantId: item.variantId || undefined,
-            nome: item.produto?.nome || item.nome
-          }))
-        )
+        // Combo vira os produtos dele; pizza não baixa estoque
+        await stockService.validarEstoqueVenda(itensParaEstoque(itens))
 
         console.log(`✅ Estoque validado para todos os itens`)
       }
@@ -75,15 +70,8 @@ class PedidoDeliveryService {
       const falhasBaixa: string[] = []
 
       if (Array.isArray(itens) && itens.length > 0) {
-        for (const item of itens) {
-          const produtoId = item.produto_id || item.produto?.id
-          const quantidade = item.quantidade || 1
-          const variantId = item.variantId || undefined
-
-          if (!produtoId) {
-            console.warn(`⚠️ Item sem produto ID, pulando baixa de estoque`)
-            continue
-          }
+        for (const item of itensParaEstoque(itens)) {
+          const { produtoId, quantidade, variantId } = item
 
           try {
             await stockService.darBaixaEmVenda(
@@ -95,7 +83,7 @@ class PedidoDeliveryService {
             )
             console.log(`✅ Baixa de estoque: ${quantidade} un`)
           } catch (error) {
-            const nome = item.produto?.nome || item.nome || produtoId
+            const nome = item.nome
             const msg = error instanceof Error ? error.message : 'erro desconhecido'
             console.error(`❌ ERRO ao dar baixa no estoque de ${nome}:`, error)
             falhasBaixa.push(`${nome}: ${msg}`)
