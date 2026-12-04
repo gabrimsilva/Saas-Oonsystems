@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { cn } from "@/lib/utils"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -65,6 +66,8 @@ interface CarrinhoCatalogoSheetProps {
   onAlterarQuantidade: (chave: string, quantidade: number) => void
   onRemover: (chave: string) => void
   onPedidoCriado: () => void
+  /** Cardápio Food: "sacola" no lugar de "carrinho" e títulos na fonte do cardápio */
+  food?: boolean
 }
 
 type OpcaoForma = { id: FormaPagamentoPedido; titulo: string; detalhe: string; icone: typeof QrCode }
@@ -116,6 +119,7 @@ export default function CarrinhoCatalogoSheet({
   onAlterarQuantidade,
   onRemover,
   onPedidoCriado,
+  food = false,
 }: CarrinhoCatalogoSheetProps) {
   const chaveCliente = chaveLocalDoEstabelecimento("cliente_catalogo", estabelecimentoId)
   const [etapa, setEtapa] = useState<"carrinho" | "dados">("carrinho")
@@ -300,18 +304,18 @@ export default function CarrinhoCatalogoSheet({
     <Sheet open={aberto} onOpenChange={onMudarAberto}>
       <SheetContent side="right" className="w-full sm:max-w-md p-0 gap-0">
         <SheetHeader className="border-b pr-12">
-          <SheetTitle className="flex items-center gap-2 text-lg">
+          <SheetTitle className={cn("flex items-center gap-2 text-lg", food && "font-food text-xl")}>
             {etapa === "dados" && (
               <button
                 type="button"
                 onClick={() => setEtapa("carrinho")}
                 className="p-1 -ml-1 rounded-full hover:bg-accent cursor-pointer"
-                aria-label="Voltar ao carrinho"
+                aria-label={food ? "Voltar à sacola" : "Voltar ao carrinho"}
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            {etapa === "carrinho" ? "Seu carrinho" : "Finalizar pedido"}
+            {etapa === "carrinho" ? (food ? "Sua sacola" : "Seu carrinho") : "Finalizar pedido"}
             {modo === "atacado" && (
               <span className="ml-auto text-xs font-semibold uppercase tracking-wide text-primary bg-primary/5 px-2 py-0.5 rounded-full">
                 Atacado
@@ -333,7 +337,7 @@ export default function CarrinhoCatalogoSheet({
               {linhas.length === 0 && (
                 <div className="text-center py-16 text-muted-foreground">
                   <ShoppingBag className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                  <p>Seu carrinho está vazio.</p>
+                  <p>{food ? "Sua sacola está vazia." : "Seu carrinho está vazio."}</p>
                 </div>
               )}
               {linhas.map(l => (
@@ -345,7 +349,7 @@ export default function CarrinhoCatalogoSheet({
                     onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder-food.svg" }}
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm text-foreground leading-tight">{l.produto.nome}</p>
+                    <p className={cn("font-semibold text-sm text-foreground leading-tight", food && "font-food text-base")}>{l.produto.nome}</p>
                     {l.item.varianteNome && <p className="text-xs text-muted-foreground">{l.item.varianteNome}</p>}
                     {l.detalhes.map((d, i) => (
                       <p key={i} className="text-xs text-muted-foreground leading-snug">{d}</p>
@@ -448,7 +452,7 @@ export default function CarrinhoCatalogoSheet({
                 )}
                 <div className="flex justify-between items-baseline">
                   <span className="text-muted-foreground">Total</span>
-                  <span className="text-2xl font-bold text-foreground tabular-nums">{formatarReais(total)}</span>
+                  <span className={cn("text-2xl font-bold text-foreground tabular-nums", food && "font-food")}>{formatarReais(total)}</span>
                 </div>
                 <Button
                   onClick={() => setEtapa("dados")}

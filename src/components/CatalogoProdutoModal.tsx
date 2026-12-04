@@ -16,6 +16,9 @@ import type { ItemCarrinhoCatalogo } from "@/hooks/useCarrinhoCatalogo"
 import type { TipoVenda } from "@/services/lojaOnlineService"
 import toast from 'react-hot-toast'
 import SeletorComplementos from "@/features/complementos/SeletorComplementos"
+import { cn } from "@/lib/utils"
+import { ALERTA_FOOD } from "@/features/cardapio-food/visual"
+import { FotoPrato } from "@/features/cardapio-food/CardPratoFood"
 import {
   adicionalDe, entradaVazia, faltaNosComplementos, limparEntrada, temConteudo,
   type EntradaComplementos, type GrupoComplemento,
@@ -37,6 +40,8 @@ interface CatalogoProdutoModalProps {
     /** Editando um item do carrinho: começa com o que já foi escolhido */
     edicao?: { varianteId: string | null; quantidade: number; complementos: EntradaComplementos | null }
   }
+  /** Aberta pelo cardápio Food: foto grande, painel do rodapé no celular e botão fixo */
+  food?: boolean
 }
 
 export default function CatalogoProdutoModal({
@@ -44,7 +49,8 @@ export default function CatalogoProdutoModal({
   onClose,
   produto,
   whatsapp,
-  compra
+  compra,
+  food = false
 }: CatalogoProdutoModalProps) {
   const [varianteId, setVarianteId] = useState<string | null>(null)
   const [quantidade, setQuantidade] = useState(1)
@@ -146,9 +152,53 @@ export default function CatalogoProdutoModal({
     onClose()
   }
 
+  const seletorQuantidade = !precisaVariante && !esgotado && (
+
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-foreground">Quantidade</span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 w-9 p-0 rounded-full"
+                      onClick={() => setQuantidade(q => Math.max(1, q - 1))}
+                      disabled={quantidade <= 1}
+                      aria-label="Diminuir quantidade"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={restante ?? undefined}
+                      value={quantidade}
+                      onChange={(e) => {
+                        const n = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                        setQuantidade(restante !== null ? Math.min(n, Math.max(restante, 1)) : n)
+                      }}
+                      className="w-16 h-9 text-center border border-input rounded-md text-sm"
+                      aria-label="Quantidade"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 w-9 p-0 rounded-full"
+                      onClick={() => setQuantidade(q => q + 1)}
+                      disabled={restante !== null && quantidade >= restante}
+                      aria-label="Aumentar quantidade"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+  )
+
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose}>
-      <AlertDialogContent className="w-[525px] max-w-[calc(100%-2rem)] max-h-[85vh] p-0 overflow-hidden flex flex-col">
+      <AlertDialogContent className={cn("w-[525px] max-w-[calc(100%-2rem)] max-h-[85vh] p-0 overflow-hidden flex flex-col", food && ALERTA_FOOD)}>
         {/* Botão fechar */}
         <button
           onClick={onClose}
@@ -159,6 +209,11 @@ export default function CatalogoProdutoModal({
         </button>
 
         {/* Imagem do produto */}
+        {food ? (
+          <div className="w-full h-56 shrink-0 max-md:h-[30vh] overflow-hidden">
+            <FotoPrato produto={produto} className="size-full" />
+          </div>
+        ) : (
         <div className="w-full h-48 bg-muted/50 max-md:h-[35vh] max-md:flex-shrink-0 flex items-center justify-center">
           <img
             src={produto.urlImagem}
@@ -170,17 +225,20 @@ export default function CatalogoProdutoModal({
             }}
           />
         </div>
+        )}
 
         {/* Conteúdo com scroll */}
         <div className="flex-1 overflow-y-auto p-5 max-md:flex max-md:flex-col">
           <AlertDialogHeader className="space-y-2 text-left">
-            <AlertDialogTitle className="text-xl font-bold text-foreground">
+            <AlertDialogTitle className={cn("text-xl font-bold text-foreground", food && "font-food text-2xl leading-tight")}>
               {produto.nome}
             </AlertDialogTitle>
             
-            <p className="text-sm text-primary font-medium capitalize">
-              {produto.categoria}
-            </p>
+            {!food && (
+              <p className="text-sm text-primary font-medium capitalize">
+                {produto.categoria}
+              </p>
+            )}
 
             <AlertDialogDescription className="text-sm text-muted-foreground leading-relaxed">
               {produto.descricao}
@@ -188,7 +246,7 @@ export default function CatalogoProdutoModal({
 
             {preco !== null && (
               <div className="flex items-baseline gap-2 flex-wrap">
-                <span className="text-2xl font-bold text-primary">{formatarReais(preco)}</span>
+                <span className={cn("text-2xl font-bold text-primary", food && "font-food text-foreground")}>{formatarReais(preco)}</span>
                 {anterior !== null && (
                   <span className="text-sm text-muted-foreground/70 line-through">{formatarReais(anterior)}</span>
                 )}
@@ -243,48 +301,7 @@ export default function CatalogoProdutoModal({
                 <SeletorComplementos grupos={grupos} valor={complementos} onChange={setComplementos} destacarPendentes={tentou} />
               )}
 
-              {!precisaVariante && !esgotado && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium text-foreground">Quantidade</span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 w-9 p-0 rounded-full"
-                      onClick={() => setQuantidade(q => Math.max(1, q - 1))}
-                      disabled={quantidade <= 1}
-                      aria-label="Diminuir quantidade"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </Button>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={restante ?? undefined}
-                      value={quantidade}
-                      onChange={(e) => {
-                        const n = Math.max(1, Math.floor(Number(e.target.value) || 1))
-                        setQuantidade(restante !== null ? Math.min(n, Math.max(restante, 1)) : n)
-                      }}
-                      className="w-16 h-9 text-center border border-input rounded-md text-sm"
-                      aria-label="Quantidade"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 w-9 p-0 rounded-full"
-                      onClick={() => setQuantidade(q => q + 1)}
-                      disabled={restante !== null && quantidade >= restante}
-                      aria-label="Aumentar quantidade"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+              {!food && seletorQuantidade}
 
               {tentou && erroComplementos && (
                 <p className="text-sm text-destructive font-medium" role="alert">{erroComplementos}</p>
@@ -305,19 +322,22 @@ export default function CatalogoProdutoModal({
                 </p>
               )}
 
-              <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
+              <AlertDialogFooter className={cn("flex-col gap-2 sm:flex-col", food && "sticky bottom-0 -mx-5 -mb-5 border-t border-border bg-card px-5 pt-3 pb-4")}>
+                <div className={cn(food && "flex items-center gap-3")}>
+                {food && seletorQuantidade && <div className="shrink-0 [&>div>span]:hidden">{seletorQuantidade}</div>}
                 <Button
                   onClick={handleAdicionar}
                   disabled={!podeAdicionar}
-                  className="w-full bg-primary hover:bg-primary-hover text-white font-semibold py-5 text-base cursor-pointer shadow-lg flex items-center justify-center gap-2"
+                  className={cn("w-full bg-primary hover:bg-primary-hover text-white font-semibold py-5 text-base cursor-pointer shadow-lg flex items-center justify-center gap-2", food && "h-12 flex-1 rounded-xl")}
                 >
-                  <ShoppingCart className="h-5 w-5" />
+                  {!food && <ShoppingCart className="h-5 w-5" />}
                   {semPreco
                     ? "Indisponível para pedido online"
                     : precisaVariante
                     ? "Escolha uma opção"
                     : `${edicao ? "Salvar alterações" : "Adicionar"}${preco !== null ? ` · ${formatarReais(preco * quantidade)}` : ""}`}
                 </Button>
+                </div>
                 <button
                   type="button"
                   onClick={handleWhatsApp}

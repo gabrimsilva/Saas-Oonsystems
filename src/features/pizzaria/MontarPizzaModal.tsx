@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { JANELA_FOOD } from '@/features/cardapio-food/visual'
 import { cn } from '@/lib/utils'
 import {
   complementosDisponiveis,
@@ -62,6 +63,7 @@ export default function MontarPizzaModal({
   onConfirmar,
   onFechar,
   combo,
+  food,
 }: {
   cardapio: CardapioPizza
   linha: LinhaPizza
@@ -71,6 +73,8 @@ export default function MontarPizzaModal({
   combo?: { tamanhoId: string }
   onConfirmar: (montagem: MontagemPizza, quantidade: number) => void
   onFechar: () => void
+  /** Aberta pelo cardápio Food: painel do rodapé no celular e foto grande */
+  food?: boolean
 }) {
   const tamanhos = useMemo(
     () => tamanhosDaLinha(cardapio, linha.id).filter((t) => !combo || t.id === combo.tamanhoId),
@@ -134,16 +138,19 @@ export default function MontarPizzaModal({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className={cn('flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl', food && JANELA_FOOD)}>
+        {food && linha.imagem && (
+          <img src={linha.imagem} alt="" className="h-36 w-full shrink-0 object-cover sm:h-44" />
+        )}
         <DialogHeader className="border-b border-border px-5 py-4 text-left">
           <div className="flex items-center gap-3 pr-6">
-            {linha.imagem ? (
+            {food ? null : linha.imagem ? (
               <img src={linha.imagem} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
             ) : (
               <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary/10"><Pizza className="size-6 text-primary" /></div>
             )}
             <div className="min-w-0">
-              <DialogTitle className="truncate">{linha.nome}</DialogTitle>
+              <DialogTitle className={cn('truncate', food && 'font-food text-2xl font-bold')}>{linha.nome}</DialogTitle>
               <DialogDescription className="line-clamp-2">{linha.descricao || 'Monte sua pizza do seu jeito.'}</DialogDescription>
             </div>
           </div>
@@ -344,8 +351,8 @@ export default function MontarPizzaModal({
           {tentou && erro && <p role="alert" className="text-sm font-medium text-destructive">{erro}</p>}
           <div className="flex items-center gap-3">
             {!combo && <Contador valor={quantidade} min={1} max={99} rotulo="pizzas" onChange={setQuantidade} />}
-            <Button className="h-11 flex-1 justify-between text-base" onClick={confirmar} aria-disabled={!!erro}>
-              <span>{rotuloConfirmar}</span>
+            <Button className="h-11 min-w-0 flex-1 justify-between gap-2 text-base" onClick={confirmar} aria-disabled={!!erro}>
+              <span className="truncate">{rotuloConfirmar}</span>
               {!combo && <span className="tabular-nums">{preco ? reais(preco.total) : '—'}</span>}
             </Button>
           </div>

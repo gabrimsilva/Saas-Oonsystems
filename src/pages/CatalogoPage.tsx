@@ -56,6 +56,8 @@ export default function CatalogoPage() {
   const [lojaConfig, setLojaConfig] = useState<ConfigCatalogoPublica>(CONFIG_PUBLICA_PADRAO)
   // O desenho (convencional ou cardápio Food) só é escolhido depois de saber o tipo da loja
   const [modalidadeConhecida, setModalidadeConhecida] = useState(false)
+  const food = lojaConfig.modalidade === 'food'
+  const noCarrinho = food ? 'à sacola' : 'ao carrinho'
   const [formasEntrega, setFormasEntrega] = useState<FormaPagamentoPedido[]>(FORMAS_NA_ENTREGA)
   const [carrinhoAberto, setCarrinhoAberto] = useState(false)
   const carrinho = useCarrinhoCatalogo(estabelecimentoId)
@@ -307,8 +309,8 @@ export default function CatalogoPage() {
     }
     adicionar(item)
     const produto = produtosPorId.get(item.produtoId)
-    toast.success(`${item.quantidade}x ${produto?.nome ?? 'produto'} adicionado ao carrinho`)
-  }, [adicionar, produtosPorId, editandoItem, carrinho.substituir])
+    toast.success(`${item.quantidade}x ${produto?.nome ?? 'produto'} adicionado ${noCarrinho}`)
+  }, [adicionar, produtosPorId, editandoItem, carrinho.substituir, noCarrinho])
 
   // Estoque: soma todas as linhas do mesmo produto/variante (com complementos diferentes), menos a que está sendo editada
   const quantidadeNoCarrinho = useCallback(
@@ -364,8 +366,6 @@ export default function CatalogoPage() {
     const cat = categorias.find(c => c.id === categoriaId)
     return cat?.nome || 'Categoria'
   }
-
-  const food = lojaConfig.modalidade === 'food'
 
   // Até saber o tipo da loja: só o fundo (evita mostrar um desenho e trocar pelo outro)
   if (!modalidadeConhecida && !error) {
@@ -547,6 +547,7 @@ export default function CatalogoPage() {
         onClose={handleFecharModal}
         produto={produtoSelecionado}
         whatsapp={configuracao.telefone}
+        food={food}
         compra={pedidosAtivos ? {
           modo,
           quantidadeNoCarrinho,
@@ -559,10 +560,11 @@ export default function CatalogoPage() {
       {/* Montagem de pizza (módulo Pizzaria) */}
       {montando && cardapioPizza && (
         <MontarPizzaModal
+          food={food}
           cardapio={cardapioPizza}
           linha={{ id: montando.produto.id, nome: montando.produto.nome, descricao: montando.produto.descricao, imagem: montando.produto.urlImagem !== '/placeholder-food.svg' ? montando.produto.urlImagem : null }}
           inicial={montando.inicial}
-          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montando.chave ? 'Salvar alterações' : 'Adicionar ao carrinho'}
+          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montando.chave ? 'Salvar alterações' : food ? 'Adicionar' : 'Adicionar ao carrinho'}
           onFechar={() => setMontando(null)}
           onConfirmar={(pizza, quantidade) => {
             const nome = montando.produto.nome
@@ -578,7 +580,7 @@ export default function CatalogoPage() {
               toast.success('Pizza atualizada')
             } else {
               carrinho.adicionar(item)
-              toast.success(`${quantidade}x ${nome} adicionada ao carrinho`)
+              toast.success(`${quantidade}x ${nome} adicionada ${noCarrinho}`)
             }
           }}
         />
@@ -587,10 +589,11 @@ export default function CatalogoPage() {
       {/* Montagem de combo fechado (módulo Pizzaria) */}
       {montandoCombo && (
         <MontarComboModal
+          food={food}
           combo={montandoCombo.combo}
           cardapio={cardapioPizza}
           inicial={montandoCombo.inicial}
-          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montandoCombo.chave ? 'Salvar alterações' : 'Adicionar ao carrinho'}
+          rotuloConfirmar={!pedidosAtivos ? 'Fechar' : montandoCombo.chave ? 'Salvar alterações' : food ? 'Adicionar' : 'Adicionar ao carrinho'}
           onFechar={() => setMontandoCombo(null)}
           onConfirmar={(entrada) => {
             const { combo, chave, quantidade } = montandoCombo
@@ -605,7 +608,7 @@ export default function CatalogoPage() {
               toast.success('Combo atualizado')
             } else {
               carrinho.adicionar(item)
-              toast.success(`${combo.nome} adicionado ao carrinho`)
+              toast.success(`${combo.nome} adicionado ${noCarrinho}`)
             }
           }}
         />
@@ -669,6 +672,7 @@ export default function CatalogoPage() {
             onAlterarQuantidade={carrinho.alterarQuantidade}
             onRemover={carrinho.remover}
             onPedidoCriado={carrinho.limpar}
+            food={food}
           />
         </>
       )}

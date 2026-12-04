@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { Check, Gift, Pizza } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { JANELA_FOOD } from '@/features/cardapio-food/visual'
 import { cn } from '@/lib/utils'
 import MontarPizzaModal from './MontarPizzaModal'
 import { entradaVazia, faltaNoCombo, type ComboCardapio, type EntradaCombo } from './combos'
@@ -22,6 +23,7 @@ export default function MontarComboModal({
   rotuloConfirmar = 'Adicionar',
   onConfirmar,
   onFechar,
+  food,
 }: {
   combo: ComboCardapio
   cardapio: CardapioPizza | null
@@ -29,6 +31,8 @@ export default function MontarComboModal({
   rotuloConfirmar?: string
   onConfirmar: (entrada: EntradaCombo) => void
   onFechar: () => void
+  /** Aberta pelo cardápio Food */
+  food?: boolean
 }) {
   const [entrada, setEntrada] = useState<EntradaCombo>(() => inicial ?? entradaVazia(combo))
   const [montando, setMontando] = useState<{ itemId: string; indice: number } | null>(null)
@@ -45,16 +49,17 @@ export default function MontarComboModal({
   return (
     <>
       <Dialog open onOpenChange={(v) => !v && onFechar()}>
-        <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+        <DialogContent className={cn('flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl', food && JANELA_FOOD)}>
+          {food && combo.imagem && <img src={combo.imagem} alt="" className="h-36 w-full shrink-0 object-cover sm:h-44" />}
           <DialogHeader className="border-b border-border px-5 py-4 text-left">
             <div className="flex items-center gap-3 pr-6">
-              {combo.imagem ? (
+              {food ? null : combo.imagem ? (
                 <img src={combo.imagem} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
               ) : (
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary/10"><Gift className="size-6 text-primary" /></div>
               )}
               <div className="min-w-0">
-                <DialogTitle className="truncate">{combo.nome}</DialogTitle>
+                <DialogTitle className={cn('truncate', food && 'font-food text-2xl font-bold')}>{combo.nome}</DialogTitle>
                 <DialogDescription className="line-clamp-2">{combo.descricao || 'Monte seu combo.'}</DialogDescription>
               </div>
             </div>
@@ -133,6 +138,7 @@ export default function MontarComboModal({
 
       {montando && itemMontando && cardapio && (
         <MontarPizzaModal
+          food={food}
           cardapio={cardapio}
           linha={{ id: itemMontando.produto!.id, nome: `${itemMontando.produto!.nome} — ${combo.nome}` }}
           combo={{ tamanhoId: itemMontando.tamanho!.id }}
