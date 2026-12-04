@@ -650,3 +650,34 @@ body {
     overflow: visible !important;
   }
 }
+
+/* ============================================================================
+   CARDÁPIO FOOD (página pública das lojas do plano Food)
+   Tudo dentro de .cardapio-food: o catálogo convencional não é afetado.
+   ============================================================================ */
+.font-food {
+  font-family: 'Outfit', var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.cardapio-food {
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--primary) 5%, var(--background));
+}
+/* Fundo com contornos de comida, bem apagado e só atrás do cardápio */
+.cardapio-food::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--foreground);
+  opacity: 0.05;
+  -webkit-mask: url(/food/fundo.svg) repeat top left / 240px 240px;
+  mask: url(/food/fundo.svg) repeat top left / 240px 240px;
+}
+.cardapio-food .sem-barra {
+  scrollbar-width: none;
+}
+.cardapio-food .sem-barra::-webkit-scrollbar {
+  display: none;
+}

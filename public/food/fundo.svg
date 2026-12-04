@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- fatia de pizza -->
+  <g transform="translate(34 30) rotate(-14 20 20)"><path d="M20 0 2 38c12 5 24 5 36 0Z"/><path d="M6 30c9 3 19 3 28 0"/><circle cx="18" cy="18" r="2"/><circle cx="23" cy="28" r="2"/></g>
+  <!-- hambúrguer -->
+  <g transform="translate(150 40)"><path d="M2 16C2 7 10 2 20 2s18 5 18 14Z"/><path d="M0 22h40"/><path d="M2 28h36c0 5-4 8-8 8H10c-4 0-8-3-8-8Z"/></g>
+  <!-- garfo e faca -->
+  <g transform="translate(96 120)"><path d="M4 0v12c0 4 2 6 6 6s6-2 6-6V0M10 0v42M7 0v9M13 0v9"/><path d="M26 0c6 3 6 16 0 20v22"/></g>
+  <!-- copo -->
+  <g transform="translate(186 150) rotate(8 12 18)"><path d="M0 8h24l-3 30H3Z"/><path d="M7 8l3-8h7"/></g>
+  <!-- folha / tempero -->
+  <g transform="translate(30 160)"><path d="M0 28C0 12 10 2 28 2c0 16-10 26-28 26Z"/><path d="M0 28 18 12"/></g>
+  <!-- pimenta -->
+  <g transform="translate(110 30) rotate(20 16 14)"><path d="M4 14c6-6 18-8 26-2-6 8-18 10-26 2Z"/><path d="M4 14c-2-4-1-8 2-10"/></g>
+  <!-- cupcake -->
+  <g transform="translate(160 206)"><path d="M2 14h26l-4 18H6Z"/><path d="M4 14a11 11 0 0 1 22 0"/></g>
+</svg>

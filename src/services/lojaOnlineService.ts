@@ -35,6 +35,8 @@ export interface ConfigCatalogoPublica {
   max_parcelas: number
   atacado_ativo: boolean
   atacado_pedido_minimo: number
+  /** Tipo de negócio da loja: 'food' abre o cardápio digital */
+  modalidade: 'convencional' | 'food'
 }
 
 /** Configuração editável no painel (o token nunca volta para o navegador) */
@@ -123,7 +125,8 @@ export const CONFIG_PUBLICA_PADRAO: ConfigCatalogoPublica = {
   debito: false,
   max_parcelas: 1,
   atacado_ativo: false,
-  atacado_pedido_minimo: 0
+  atacado_pedido_minimo: 0,
+  modalidade: 'convencional'
 }
 
 const CONFIG_LOJA_PADRAO: ConfigLojaOnline = {
@@ -168,7 +171,8 @@ export const lojaOnlineService = {
     return {
       ...CONFIG_PUBLICA_PADRAO,
       ...(data as ConfigCatalogoPublica),
-      atacado_pedido_minimo: Number((data as ConfigCatalogoPublica).atacado_pedido_minimo) || 0
+      atacado_pedido_minimo: Number((data as ConfigCatalogoPublica).atacado_pedido_minimo) || 0,
+      modalidade: (data as ConfigCatalogoPublica).modalidade === 'food' ? 'food' : 'convencional'
     }
   },
 

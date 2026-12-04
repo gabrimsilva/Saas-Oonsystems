@@ -32,6 +32,7 @@ import { precoAPartirDe, precoDaMontagem, type CardapioPizza, type MontagemPizza
 import type { ConfigDeliveryPublica } from '@/features/delivery/delivery'
 import MontarComboModal from '@/features/pizzaria/MontarComboModal'
 import type { ComboCardapio, EntradaCombo } from '@/features/pizzaria/combos'
+import CardapioFood from '@/features/cardapio-food/CardapioFood'
 
 const FORMAS_NA_ENTREGA: FormaPagamentoPedido[] = ['pix', 'dinheiro', 'cartao_debito', 'cartao_credito']
 
@@ -53,6 +54,8 @@ export default function CatalogoPage() {
   const { estabelecimento } = useEstabelecimentoPublico()
   const estabelecimentoId = estabelecimento?.id ?? null
   const [lojaConfig, setLojaConfig] = useState<ConfigCatalogoPublica>(CONFIG_PUBLICA_PADRAO)
+  // O desenho (convencional ou cardápio Food) só é escolhido depois de saber o tipo da loja
+  const [modalidadeConhecida, setModalidadeConhecida] = useState(false)
   const [formasEntrega, setFormasEntrega] = useState<FormaPagamentoPedido[]>(FORMAS_NA_ENTREGA)
   const [carrinhoAberto, setCarrinhoAberto] = useState(false)
   const carrinho = useCarrinhoCatalogo(estabelecimentoId)
@@ -103,6 +106,10 @@ export default function CatalogoPage() {
       setLoading(true)
       setError(null)
 
+      // Configuração pública primeiro (é rápida): define o desenho da página
+      const configPromise = lojaOnlineService.buscarConfigPublica(estabId)
+      configPromise.then(cfg => { setLojaConfig(cfg); setModalidadeConhecida(true) })
+
       // O visitante enxerga produtos e categorias de todas as lojas: filtrar
       // sempre pela loja do slug.
       const [produtosResult, categoriasResult, estoque, configLoja, configsMap, vendidosResult, cardapio, configDelivery, listaCombos, mapaComplementos] = await Promise.all([
@@ -123,7 +130,7 @@ export default function CatalogoPage() {
           .order('ordem', { ascending: true, nullsFirst: false })
           .order('nome', { ascending: true }),
         lojaOnlineService.buscarEstoquePublico(estabId),
-        lojaOnlineService.buscarConfigPublica(estabId),
+        configPromise,
         configuracaoService.buscarMultiplas([
           'nome_estabelecimento',
           'logo_url',
@@ -358,8 +365,35 @@ export default function CatalogoPage() {
     return cat?.nome || 'Categoria'
   }
 
+  const food = lojaConfig.modalidade === 'food'
+
+  // Até saber o tipo da loja: só o fundo (evita mostrar um desenho e trocar pelo outro)
+  if (!modalidadeConhecida && !error) {
+    return <div className="min-h-screen bg-muted/50" aria-busy="true" />
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-muted/50">
+    <div className={food ? "min-h-screen flex flex-col bg-background" : "min-h-screen flex flex-col bg-muted/50"}>
+      {food ? (
+        <CardapioFood
+          nome={configuracao.nomeEstabelecimento || estabelecimento?.nome || ''}
+          logoUrl={configuracao.logoUrl}
+          bannerUrl={configuracao.bannerUrl}
+          horarioJson={configuracao.horarioFuncionamento}
+          delivery={delivery}
+          categorias={categorias}
+          produtos={produtos}
+          vendasPorProduto={vendasPorProduto}
+          modoVenda={pedidosAtivos ? modo : undefined}
+          loading={loading}
+          erro={error}
+          linkMeusPedidos={pedidosAtivos && estabelecimento ? `/${estabelecimento.slug}/meus-pedidos` : null}
+          sacola={pedidosAtivos ? { quantidade: carrinho.quantidadeTotal, total: totalCarrinho } : null}
+          onAbrirSacola={() => setCarrinhoAberto(true)}
+          onAbrirDetalhes={handleAbrirDetalhes}
+          onAbrirInfo={() => setModalInfoAberto(true)}
+        />
+      ) : (<>
       {/* Banner com controles sobrepostos */}
       {configuracao.bannerUrl && (
         <div className="w-full h-48 md:h-64 bg-primary relative overflow-hidden">
@@ -499,12 +533,13 @@ export default function CatalogoPage() {
         )}
         </div>
       </main>
+      </>)}
 
       {/* Footer */}
       <Footer nomeEstabelecimento={configuracao.nomeEstabelecimento} />
 
-      {/* Botão Voltar ao Topo */}
-      <BotaoVoltarTopo />
+      {/* Botão Voltar ao Topo (no Food a sacola fica no rodapé) */}
+      {!food && <BotaoVoltarTopo />}
 
       {/* Modal de Detalhes */}
       <CatalogoProdutoModal
@@ -579,7 +614,7 @@ export default function CatalogoPage() {
       {/* Carrinho (loja recebendo pedidos pelo catálogo) */}
       {pedidosAtivos && estabelecimento && (
         <>
-          {carrinho.quantidadeTotal > 0 && (
+          {!food && carrinho.quantidadeTotal > 0 && (
             <button
               type="button"
               onClick={() => setCarrinhoAberto(true)}
