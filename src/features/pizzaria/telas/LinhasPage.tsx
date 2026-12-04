@@ -139,8 +139,12 @@ function ModalLinha({ inicial, dados, onFechar, onSalvo }: { inicial: Form; dado
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="linha-nome">Nome *</Label>
-            <Input id="linha-nome" value={form.nome} maxLength={80} autoFocus placeholder="Ex.: Pizzas salgadas" aria-invalid={tentou && !form.nome.trim()}
+            <Input id="linha-nome" value={form.nome} maxLength={80} autoFocus placeholder="Ex.: Monte sua pizza" aria-invalid={tentou && !form.nome.trim()}
               onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+            <p className="text-xs text-muted-foreground">
+              O card não é um sabor: é onde o cliente monta a pizza escolhendo os sabores cadastrados em Sabores.
+              Use um nome geral, como "Monte sua pizza" ou "Pizzas doces".
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="linha-descricao">Descrição</Label>

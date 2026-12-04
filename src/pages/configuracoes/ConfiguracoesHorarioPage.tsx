@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { CarregandoPagina } from '@/components/ui/feedback'
+import { AvisoPedidosDesligados } from '@/features/delivery/AvisoPedidosDesligados'
 
 interface DiaDaSemana {
   nome: string
@@ -102,6 +103,8 @@ export default function ConfiguracoesHorarioPage() {
           Configure os dias e horários de atendimento
         </p>
       </div>
+
+      <AvisoPedidosDesligados />
 
       <HorarioFuncionamento
         diasSemana={diasSemana}

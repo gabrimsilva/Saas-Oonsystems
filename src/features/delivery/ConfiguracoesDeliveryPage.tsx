@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Alerta, CabecalhoPagina, Carregando } from '@/components/ui/feedback'
 import { confirmar } from '@/components/ui/confirmar'
+import { AvisoPedidosDesligados } from './AvisoPedidosDesligados'
 import { useEstabelecimento } from '@/contexts/EstabelecimentoContext'
 import { formatarMoeda } from '@/utils/formatacao'
 import { cn } from '@/lib/utils'
@@ -114,6 +115,8 @@ export default function ConfiguracoesDeliveryPage() {
         icone={Bike}
         acoes={<Button onClick={() => salvar()} loading={salvando}><Save /> Salvar</Button>}
       />
+
+      <AvisoPedidosDesligados />
 
       {/* Pausa temporária */}
       <section className={cn('flex flex-wrap items-center gap-3 rounded-xl border p-4', config.pausado ? 'border-warning/40 bg-warning/10' : 'border-border bg-card')}>
