@@ -659,9 +659,49 @@ body {
   font-family: 'Outfit', var(--font-sans);
   letter-spacing: -0.01em;
 }
+/* Paleta própria do cardápio Food (os temas do painel não têm cores de comida).
+   Vale na página e nas janelas abertas por ela; o atributo é posto pelo CardapioFood. */
+html:root[data-cardapio="food"]:not(.dark) {
+  --primary: oklch(0.620 0.190 33);
+  --primary-hover: oklch(0.550 0.190 33);
+  --primary-foreground: oklch(1 0 0);
+  --ring: oklch(0.620 0.190 33);
+  --background: oklch(0.980 0.008 70);
+  --foreground: oklch(0.215 0.012 50);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.215 0.012 50);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.215 0.012 50);
+  --muted: oklch(0.950 0.012 65);
+  --muted-foreground: oklch(0.500 0.022 50);
+  --accent: oklch(0.955 0.020 45);
+  --accent-foreground: oklch(0.215 0.012 50);
+  --border: oklch(0.905 0.016 65);
+  --border-strong: oklch(0.820 0.020 60);
+  --input: oklch(0.880 0.016 65);
+}
+html:root.dark[data-cardapio="food"] {
+  --primary: oklch(0.700 0.180 35);
+  --primary-hover: oklch(0.760 0.160 35);
+  --primary-foreground: oklch(1 0 0);
+  --ring: oklch(0.700 0.180 35);
+  --background: oklch(0.180 0.010 50);
+  --foreground: oklch(0.940 0.012 70);
+  --card: oklch(0.225 0.014 50);
+  --card-foreground: oklch(0.940 0.012 70);
+  --popover: oklch(0.225 0.014 50);
+  --popover-foreground: oklch(0.940 0.012 70);
+  --muted: oklch(0.260 0.014 50);
+  --muted-foreground: oklch(0.740 0.020 60);
+  --accent: oklch(0.280 0.030 40);
+  --accent-foreground: oklch(0.940 0.012 70);
+  --border: oklch(0.300 0.016 55);
+  --border-strong: oklch(0.380 0.020 55);
+  --input: oklch(0.330 0.016 55);
+}
 .cardapio-food {
   isolation: isolate;
-  background-color: color-mix(in oklab, var(--primary) 5%, var(--background));
+  background-color: var(--background);
 }
 /* Fundo com contornos de comida, bem apagado e só atrás do cardápio */
 .cardapio-food::before {
@@ -671,7 +711,7 @@ body {
   z-index: 0;
   pointer-events: none;
   background-color: var(--foreground);
-  opacity: 0.05;
+  opacity: 0.06;
   -webkit-mask: url(/food/fundo.svg) repeat top left / 240px 240px;
   mask: url(/food/fundo.svg) repeat top left / 240px 240px;
 }

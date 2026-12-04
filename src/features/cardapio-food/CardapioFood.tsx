@@ -42,6 +42,11 @@ interface Props {
 
 /** Fonte dos títulos só nas páginas Food (o painel e o catálogo convencional não baixam) */
 function useFonteFood() {
+  // Paleta do cardápio (index.css, html[data-cardapio="food"]): página e janelas
+  useEffect(() => {
+    document.documentElement.setAttribute('data-cardapio', 'food')
+    return () => document.documentElement.removeAttribute('data-cardapio')
+  }, [])
   useEffect(() => {
     if (document.getElementById(FONTE_ID)) return
     const link = document.createElement('link')
@@ -298,7 +303,7 @@ export default function CardapioFood(props: Props) {
         {!loading && secoes.map(({ categoria, itens }) => (
           <section key={categoria.id} id={`secao-${categoria.id}`} aria-labelledby={`titulo-${categoria.id}`} className="scroll-mt-40">
             <h2 id={`titulo-${categoria.id}`} className="font-food mb-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">{categoria.nome}</h2>
-            <div className="grid rounded-2xl border border-border bg-card px-4 shadow-xs md:grid-cols-2 md:gap-x-8">
+            <div className="grid md:grid-cols-2 md:gap-x-10">
               {itens.map((p) => (
                 <div key={p.id} className="border-b border-border last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
                   <CardPratoFood produto={p} modoVenda={modoVenda} onAbrir={props.onAbrirDetalhes} />
