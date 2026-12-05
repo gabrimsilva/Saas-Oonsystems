@@ -41,6 +41,7 @@ import { avisoComDesfazer } from '@/components/ui/desfazer'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
 import { descreverPagamentoVenda, vendaUsaMetodo } from '@/utils/pagamentoDividido'
 import { useModalidade } from '@/features/modalidade/useModalidade'
+import { BotaoNfceVenda } from '@/features/fiscal/BotaoNfceVenda'
 
 export default function HistoricoVendas() {
   // Faturados (venda a prazo): só aparece na modalidade Food se houver vendas antigas
@@ -419,7 +420,7 @@ export default function HistoricoVendas() {
       setModalCupomAberto(true)
     } catch (error) {
       console.error('Erro ao gerar cupom:', error)
-      toast.error('Erro ao gerar cupom fiscal')
+      toast.error('Erro ao gerar o comprovante')
     } finally {
       setGerandoCupom(false)
     }
@@ -749,7 +750,7 @@ export default function HistoricoVendas() {
                             onClick={() => handleImprimirCupom(venda)}
                             disabled={gerandoCupom || excluindoVenda === venda.id}
                             className="h-8 w-8 p-0"
-                            title="Imprimir cupom"
+                            title="Imprimir comprovante (não fiscal)"
                           >
                             {gerandoCupom ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
@@ -757,6 +758,7 @@ export default function HistoricoVendas() {
                               <Printer className="h-4 w-4" />
                             )}
                           </Button>
+                          <BotaoNfceVenda venda={venda} />
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1049,7 +1051,7 @@ export default function HistoricoVendas() {
           setCupomHTML("")
         }}
         cupomHTML={cupomHTML}
-        titulo="Cupom Fiscal"
+        titulo="Comprovante de venda (não fiscal)"
         numero={vendaSelecionada?.sale_number || ""}
         onImprimir={handleImprimirDoModal}
       />

@@ -50,6 +50,10 @@ const PedidoCatalogoStatus = lazyComRecarga(() => import("@/pages/PedidoCatalogo
 const MeusPedidosCatalogo = lazyComRecarga(() => import("@/pages/MeusPedidosCatalogo"))
 const AvaliarEstabelecimento = lazyComRecarga(() => import("@/pages/AvaliarEstabelecimento"))
 const Metricas = lazyComRecarga(() => import("@/pages/Metricas"))
+const ContasPagar = lazyComRecarga(() => import("@/features/financeiro/telas/ContasPagarPage"))
+const ContasReceber = lazyComRecarga(() => import("@/features/financeiro/telas/ContasReceberPage"))
+const Fornecedores = lazyComRecarga(() => import("@/features/financeiro/telas/FornecedoresPage"))
+const HistoricoCaixas = lazyComRecarga(() => import("@/features/caixa/HistoricoCaixasPage"))
 const TermosUso = lazyComRecarga(() => import("@/pages/TermosUso"))
 const PoliticasPrivacidade = lazyComRecarga(() => import("@/pages/PoliticasPrivacidade"))
 const Estabelecimentos = lazyComRecarga(() => import("@/pages/Estabelecimentos"))
@@ -62,6 +66,10 @@ const ConfiguracoesDelivery = lazyComRecarga(() => import("@/features/delivery/C
 const Complementos = lazyComRecarga(() => import("@/features/complementos/ComplementosPage"))
 const PizzariaCombos = lazyComRecarga(() => import("@/features/pizzaria/telas/CombosPage"))
 const PizzariaLinhas = lazyComRecarga(() => import("@/features/pizzaria/telas/LinhasPage"))
+const FiscalVisaoGeral = lazyComRecarga(() => import("@/features/fiscal/telas/VisaoGeralFiscalPage"))
+const FiscalNotas = lazyComRecarga(() => import("@/features/fiscal/telas/NotasFiscaisPage"))
+const FiscalPendencias = lazyComRecarga(() => import("@/features/fiscal/telas/PendenciasFiscaisPage"))
+const FiscalConfiguracoes = lazyComRecarga(() => import("@/features/fiscal/telas/ConfiguracoesFiscaisPage"))
 const PizzariaTamanhos = lazyComRecarga(() => import("@/features/pizzaria/telas/TamanhosPage"))
 const PizzariaSabores = lazyComRecarga(() => import("@/features/pizzaria/telas/SaboresPage"))
 const PizzariaComplementos = lazyComRecarga(() => import("@/features/pizzaria/telas/ComplementosPage"))
@@ -182,7 +190,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AdminSystem() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { permissoes, podeAcessarPagina, isLoading: loadingPermissoes } = usePermissoes()
+  const { permissoes, podeAcessarPagina, isLoading: loadingPermissoes, statusFiscal } = usePermissoes()
   const {
     estabelecimentoAtual,
     loading: loadingEstab,
@@ -231,7 +239,8 @@ function AdminSystem() {
   }
 
   // Mostrar loading enquanto carrega permissões
-  if (loadingPermissoes) {
+  // Páginas fiscais dependem da situação do recurso no estabelecimento
+  if (loadingPermissoes || (currentPage.startsWith('fiscal-') && !statusFiscal.carregado && !!estabelecimentoAtual)) {
     return <LoadingSpinner />
   }
 
@@ -306,6 +315,11 @@ function AdminSystem() {
           <Route path="/historico-comandas" element={<HistoricoComandas />} />
 
           <Route path="/metricas" element={<Metricas />} />
+          {/* Financeiro (abas ao lado das Métricas) */}
+          <Route path="/contas-pagar" element={<ContasPagar />} />
+          <Route path="/contas-receber" element={<ContasReceber />} />
+          <Route path="/fornecedores" element={<Fornecedores />} />
+          <Route path="/historico-caixas" element={<HistoricoCaixas />} />
 
           {/* Funcionários */}
           <Route path="/funcionarios" element={<Funcionarios />} />
@@ -362,6 +376,12 @@ function AdminSystem() {
           <Route path="/pizzaria-bordas" element={<PizzariaComplementos tipo="borda" />} />
           <Route path="/pizzaria-adicionais" element={<PizzariaComplementos tipo="adicional" />} />
           <Route path="/pizzaria-configuracoes" element={<PizzariaConfiguracoes />} />
+
+          {/* Fiscal (recurso adicional por estabelecimento) */}
+          <Route path="/fiscal-visao-geral" element={<FiscalVisaoGeral />} />
+          <Route path="/fiscal-notas" element={<FiscalNotas />} />
+          <Route path="/fiscal-pendencias" element={<FiscalPendencias />} />
+          <Route path="/fiscal-configuracoes" element={<FiscalConfiguracoes />} />
 
           {/* Rota padrão */}
           <Route path="*" element={<Navigate to="/sistema/dashboard" replace />} />

@@ -19,7 +19,8 @@ declare module 'qz-tray' {
 
   interface QZData {
     type: 'html' | 'raw' | 'pixel'
-    format: 'plain' | 'command' | 'image'
+    format: 'plain' | 'command' | 'image' | 'pdf'
+    flavor?: 'file' | 'base64' | 'plain'
     data: string
   }
 

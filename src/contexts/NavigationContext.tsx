@@ -39,6 +39,15 @@ export type AdminPage =
   | 'configuracoes-horario'
   | 'configuracoes-pagamento'
   | 'configuracoes-visuais'
+  | 'fiscal-visao-geral'
+  | 'fiscal-notas'
+  | 'fiscal-pendencias'
+  | 'fiscal-configuracoes'
+  | 'metricas'
+  | 'contas-pagar'
+  | 'contas-receber'
+  | 'fornecedores'
+  | 'historico-caixas'
 
 /**
  * Contexto de navegação do sistema administrativo

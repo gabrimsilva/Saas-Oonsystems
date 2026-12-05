@@ -4,11 +4,14 @@ import { useNavigation } from "@/contexts/NavigationContext"
 import ProdutoForm from "@/components/ProdutoForm"
 import { produtoService } from "@/services"
 import { CabecalhoPagina } from '@/components/ui/feedback'
+import { SecaoFiscalProduto, salvarSecaoFiscal, useSecaoFiscalProduto } from '@/features/fiscal/SecaoFiscalProduto'
+import toast from 'react-hot-toast'
 
 export default function NovoProduto() {
   const { navigateTo } = useNavigation()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const secaoFiscal = useSecaoFiscalProduto(null)
 
   const handleSave = async (novoProduto: any) => {
     try {
@@ -33,7 +36,12 @@ export default function NovoProduto() {
         ativo: true
       }
 
-      await produtoService.criar(produtoParaSalvar)
+      const criado = await produtoService.criar(produtoParaSalvar)
+      try {
+        await salvarSecaoFiscal(criado.id, secaoFiscal)
+      } catch (errFiscal) {
+        toast.error(errFiscal instanceof Error ? errFiscal.message : 'Produto salvo, mas as informações fiscais não foram gravadas.')
+      }
 
       navigateTo('produtos')
     } catch (err) {
@@ -62,6 +70,7 @@ export default function NovoProduto() {
         onSave={handleSave}
         onCancel={handleCancel}
         saving={saving}
+        secaoExtra={<SecaoFiscalProduto secao={secaoFiscal} disabled={saving} />}
       />
     </div>
   )

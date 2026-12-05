@@ -27,6 +27,7 @@ export type CodigoModulo =
   | 'delivery'
   | 'entregadores'
   | 'complementos'
+  | 'contas_receber'
 
 export interface Modulo {
   codigo: string
@@ -69,7 +70,8 @@ const PERMISSOES_DO_MODULO: Record<CodigoModulo, Array<keyof Permissoes>> = {
   comandas: ['podeAcessarComandas', 'podeAcessarHistoricoComandas'],
   pedidos_online: ['podeAcessarPedidos', 'podeAcessarHistorico', 'podeAcessarAguardandoPagamento'],
   estoque: ['podeAcessarEstoque'],
-  metricas: ['podeAcessarMetricas'],
+  // Contas a pagar e fornecedores vêm junto com as Métricas
+  metricas: ['podeAcessarMetricas', 'podeAcessarFinanceiro'],
   produto: ['podeAcessarProdutos', 'podeAcessarCategorias'],
   usuarios: ['podeAcessarUsuarios'],
   funcionarios: ['podeAcessarFuncionarios'],
@@ -78,6 +80,7 @@ const PERMISSOES_DO_MODULO: Record<CodigoModulo, Array<keyof Permissoes>> = {
   delivery: ['podeAcessarDelivery'],
   entregadores: ['podeAcessarEntregadores'],
   complementos: ['podeAcessarComplementos'],
+  contas_receber: ['podeAcessarContasReceber'],
 }
 
 /**

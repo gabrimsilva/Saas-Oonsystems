@@ -17,6 +17,8 @@ import { filtrarMenu, localizarPagina } from "./navegacao"
 import { BotaoBusca, BuscaGlobal, useAtalhoBusca } from "./BuscaGlobal"
 import { useAplicarTema } from "@/hooks/useTema"
 import { useRespostasSugestoes } from "@/hooks/useRespostasSugestoes"
+import { AcompanhamentoNfce } from "@/features/fiscal/emissaoNfce"
+import { useReenvioFiscal } from "@/features/fiscal/useReenvioFiscal"
 
 interface AppLayoutProps {
   children: React.ReactNode
@@ -81,8 +83,10 @@ export function MarcaDaLoja({ logoUrl, nome, compacta = false }: { logoUrl: stri
 
 export default function AppLayout({ children, onLogout, currentPage = "dashboard" }: AppLayoutProps) {
   const navigate = useNavigate()
-  const { podeAcessarPagina } = usePermissoes()
+  const { podeAcessarPagina, fiscal } = usePermissoes()
   const { logoUrl, nome } = useMarcaDaLoja()
+  // NFC-e com falha de comunicação: reenvio automático controlado
+  useReenvioFiscal(fiscal.reprocessar)
   const [recolhido, setRecolhido] = useState(() => {
     try { return localStorage.getItem(CHAVE_RECOLHIDO) === "1" } catch { return false }
   })
@@ -206,6 +210,7 @@ export default function AppLayout({ children, onLogout, currentPage = "dashboard
         {podeSugerir && currentPage !== "pdv" && currentPage !== "comandas" && (
           <BotaoSugestao naPaginaSugestoes={currentPage === "sugestoes"} />
         )}
+        <AcompanhamentoNfce onVerPendencias={podeAcessarPagina("fiscal-pendencias") ? () => navegar("fiscal-pendencias") : undefined} />
       </main>
     </div>
   )

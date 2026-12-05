@@ -16,6 +16,8 @@ interface ProdutoCardProps {
   produto: Produto
   onEditar: (produto: Produto) => void
   onExcluir: (produto: Produto) => void
+  /** Selo extra ao lado do nome (ex.: situação do cadastro fiscal) */
+  selo?: React.ReactNode
 }
 
 const getCategoriaColor = (categoria: string) => {
@@ -28,7 +30,7 @@ const getCategoriaColor = (categoria: string) => {
   return colors[categoria as keyof typeof colors] || 'bg-muted text-foreground'
 }
 
-export default function ProdutoCard({ produto, onEditar, onExcluir }: ProdutoCardProps) {
+export default function ProdutoCard({ produto, onEditar, onExcluir, selo }: ProdutoCardProps) {
   return (
     <div className="bg-card rounded-lg border border-border overflow-hidden hover:shadow-md transition-shadow">
       {/* Layout Desktop */}
@@ -56,6 +58,7 @@ export default function ProdutoCard({ produto, onEditar, onExcluir }: ProdutoCar
               <h3 className="font-semibold text-base truncate" title={produto.nome}>
                 {produto.nome}
               </h3>
+              {selo}
               <div className="flex gap-1 flex-shrink-0">
                 <span className={`text-xs font-medium px-2 py-1 rounded ${getCategoriaColor(produto.categoria)}`}>
                   {produto.categoria.charAt(0).toUpperCase() + produto.categoria.slice(1)}
@@ -157,6 +160,7 @@ export default function ProdutoCard({ produto, onEditar, onExcluir }: ProdutoCar
             <h3 className="font-semibold text-base line-clamp-1" title={produto.nome}>
               {produto.nome}
             </h3>
+            {selo}
 
 
             {/* Descrição */}

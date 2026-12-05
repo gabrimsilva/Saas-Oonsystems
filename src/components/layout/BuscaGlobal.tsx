@@ -81,7 +81,14 @@ export function BuscaGlobal({ aberto, onAbertoChange }: { aberto: boolean; onAbe
     for (const grupo of filtrarMenu(podeAcessarPagina)) {
       for (const item of grupo.itens) {
         if (!item.apenasGrupo) {
-          itens.push({ chave: `tela-${item.id}`, tipo: 'Telas', titulo: item.titulo, detalhe: grupo.titulo, icone: item.icone, destino: `/sistema/${item.id}` })
+          itens.push({ chave: `tela-${item.id}`, tipo: 'Telas', titulo: item.titulo, detalhe: grupo.titulo, icone: item.icone, destino: `/sistema/${item.destino ?? item.id}` })
+        }
+        // Abas (Financeiro): cada uma também aparece na busca
+        const TITULO_ABA: Record<string, string> = { 'contas-pagar': 'Contas a pagar', 'contas-receber': 'Contas a receber', fornecedores: 'Fornecedores' }
+        for (const aba of item.abas ?? []) {
+          if (podeAcessarPagina(aba)) {
+            itens.push({ chave: `tela-${aba}`, tipo: 'Telas', titulo: TITULO_ABA[aba] ?? aba, detalhe: item.titulo, icone: item.icone, destino: `/sistema/${aba}` })
+          }
         }
         for (const sub of item.submenu ?? []) {
           itens.push({ chave: `tela-${sub.id}`, tipo: 'Telas', titulo: sub.titulo, detalhe: item.titulo, icone: sub.icone, destino: `/sistema/${sub.id}` })

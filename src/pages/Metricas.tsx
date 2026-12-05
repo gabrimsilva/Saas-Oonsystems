@@ -41,6 +41,10 @@ import { CarregandoPagina } from '@/components/ui/feedback'
 import { dataParaUrl, lerDataUrl, lerFiltroUrl, useFiltrosNaUrl } from '@/hooks/useFiltrosNaUrl'
 import { partesDaVenda } from '@/utils/pagamentoDividido'
 import { custoUnitarioPizzaParaLucro } from '@/features/pizzaria/itemPizza'
+import { AbasFinanceiro } from '@/features/financeiro/componentes'
+import { financeiroService, hojeIso } from '@/features/financeiro/financeiroService'
+import { useNavigate } from 'react-router-dom'
+import { Landmark, WalletCards } from 'lucide-react'
 
 interface MetricasResumo {
   // Métricas principais
@@ -155,6 +159,10 @@ export default function Metricas() {
     { periodo: "7", pagamento: "TODAS", tipo: "TODOS" },
   )
 
+  // Contas a pagar do período (só administradores com o Financeiro)
+  const navigate = useNavigate()
+  const [contasPeriodo, setContasPeriodo] = useState<{ pago: number; qtd: number; emAberto: number; vencidas: number } | null>(null)
+
   // Filtro de estabelecimento (somente Admin Geral)
   const [filtroEstab, setFiltroEstab] = useState<string>(() => getEstabelecimentoAtivo() ?? "TODOS")
   const [estabs, setEstabs] = useState<Estabelecimento[]>([])
@@ -178,6 +186,20 @@ export default function Metricas() {
   useEffect(() => {
     carregarMetricas()
   }, [dataInicio, dataFim, filtroFormaPagamento, filtroTipoVenda, filtroEstab, ehAdminGeral])
+
+  // Contas pagas no período (pela data do pagamento) para o lucro real
+  useEffect(() => {
+    if (!permissoes.podeAcessarFinanceiro) {
+      setContasPeriodo(null)
+      return
+    }
+    let vivo = true
+    financeiroService
+      .totalPagoNoPeriodo(hojeIso(dataInicio), hojeIso(dataFim), estabParaFiltrar)
+      .then((r) => vivo && setContasPeriodo(r))
+      .catch(() => vivo && setContasPeriodo(null))
+    return () => { vivo = false }
+  }, [dataInicio, dataFim, estabParaFiltrar, permissoes.podeAcessarFinanceiro])
 
   const handlePeriodoChange = (value: string) => {
     setPeriodo(value)
@@ -758,6 +780,7 @@ export default function Metricas() {
 
   return (
     <div className="container mx-auto p-4 sm:p-6 space-y-6">
+      <AbasFinanceiro atual="metricas" />
       <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Métricas de vendas</h1>
@@ -956,6 +979,44 @@ export default function Metricas() {
           />
         </div>
       </div>
+
+      {/* Financeiro: contas a pagar do período e lucro real (lucro das vendas - contas pagas) */}
+      {contasPeriodo && (() => {
+        const lucroReal = (metricas?.lucroTotal || 0) - contasPeriodo.pago
+        const faturamento = metricas?.faturamentoTotal || 0
+        return (
+          <div className="space-y-3">
+            <TituloSecao icone={Landmark}>Resultado do período</TituloSecao>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CartaoIndicador
+                titulo="Contas pagas no período"
+                valor={formatarMoeda(contasPeriodo.pago)}
+                descricao={
+                  <>
+                    {contasPeriodo.qtd} conta(s) paga(s) · {formatarMoeda(contasPeriodo.emAberto)} em aberto
+                    {contasPeriodo.vencidas > 0 && <> · <span className="font-semibold text-destructive">{formatarMoeda(contasPeriodo.vencidas)} vencido</span></>}
+                  </>
+                }
+                icone={WalletCards}
+                tom="atencao"
+                onClick={() => navigate('/sistema/contas-pagar')}
+              />
+              <CartaoIndicador
+                titulo="Lucro real"
+                valor={formatarMoeda(lucroReal)}
+                descricao={
+                  faturamento > 0
+                    ? <><span className={lucroReal < 0 ? 'font-semibold text-destructive' : 'font-semibold text-success'}>{((lucroReal / faturamento) * 100).toFixed(1)}%</span> do faturamento · {formatarMoeda(metricas?.lucroTotal || 0)} de lucro − {formatarMoeda(contasPeriodo.pago)} em contas</>
+                    : 'Lucro das vendas menos as contas pagas no período'
+                }
+                icone={Landmark}
+                tom={lucroReal < 0 ? 'perigo' : 'sucesso'}
+                colorirValor
+              />
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Faturamento por canal: um bloco para cada módulo do plano */}
       {(() => {

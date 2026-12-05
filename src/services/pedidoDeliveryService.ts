@@ -28,6 +28,12 @@ class PedidoDeliveryService {
   }> {
     try {
       console.log(`🚀 Iniciando finalização do pedido delivery: ${pedido.codigo_pedido}`)
+
+      // Pedido já virou venda (ex.: finalizado de novo): não cria outra venda nem baixa estoque outra vez
+      const vendaExistente = await vendaService.buscarVendaDoPedido(pedido.pedido_id)
+      if (vendaExistente) {
+        return { sucesso: true, venda: vendaExistente }
+      }
       console.log(`📦 Dados do pedido:`, pedido)
 
       // 1. VALIDAR E NORMALIZAR ITENS

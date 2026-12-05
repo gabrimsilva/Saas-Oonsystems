@@ -233,6 +233,26 @@ class QZTrayService {
   }
 
   /**
+   * Imprime um PDF (ex.: DANFE NFC-e gerado pela Brasil NFe) a partir de uma URL.
+   * `larguraMm` ajusta o papel da impressora térmica (58 ou 80 mm).
+   */
+  async printPDF(printerName: string, url: string, larguraMm?: number): Promise<boolean> {
+    try {
+      if (!this.isConnected()) {
+        const connected = await this.connect(3000)
+        if (!connected) throw new Error('Não foi possível conectar ao QZ Tray')
+      }
+      const opcoes = larguraMm ? { size: { width: larguraMm }, units: 'mm', scaleContent: true } : undefined
+      const config = this.qz.configs.create(printerName, opcoes)
+      await this.qz.print(config, [{ type: 'pixel', format: 'pdf', flavor: 'file', data: url }])
+      return true
+    } catch (error) {
+      console.error('❌ Erro ao imprimir PDF:', error)
+      return false
+    }
+  }
+
+  /**
    * Tenta imprimir via QZ Tray, se falhar usa impressão nativa do navegador
    */
   async printHTMLWithFallback(printerName: string, htmlContent: string): Promise<{ success: boolean; method: 'qz' | 'browser' | 'failed' }> {

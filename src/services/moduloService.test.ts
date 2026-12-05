@@ -68,6 +68,8 @@ const TUDO: Permissoes = {
   podeAcessarDelivery: true,
   podeAcessarEntregadores: true,
   podeAcessarComplementos: true,
+  podeAcessarFinanceiro: true,
+  podeAcessarContasReceber: true,
 }
 
 const TODOS_MODULOS = [
@@ -84,6 +86,7 @@ const TODOS_MODULOS = [
   'delivery',
   'entregadores',
   'complementos',
+  'contas_receber',
 ]
 
 /** Permissões esperadas com todos os módulos: tudo, menos os recursos desativados */
@@ -108,6 +111,16 @@ describe('aplicarModulos', () => {
     const r = aplicarModulos(TUDO, TODOS_MODULOS.filter((m) => m !== 'complementos'))
     expect(r.podeAcessarComplementos).toBe(false)
     expect(r.podeAcessarProdutos).toBe(true)
+  })
+
+  it('contas a pagar vêm com Métricas; contas a receber é módulo à parte', () => {
+    const semReceber = aplicarModulos(TUDO, TODOS_MODULOS.filter((m) => m !== 'contas_receber'))
+    expect(semReceber.podeAcessarContasReceber).toBe(false)
+    expect(semReceber.podeAcessarFinanceiro).toBe(true)
+    const semMetricas = aplicarModulos(TUDO, TODOS_MODULOS.filter((m) => m !== 'metricas'))
+    expect(semMetricas.podeAcessarMetricas).toBe(false)
+    expect(semMetricas.podeAcessarFinanceiro).toBe(false)
+    expect(semMetricas.podeAcessarContasReceber).toBe(true)
   })
 
   it('desligar Comandas corta comandas e histórico de comandas', () => {

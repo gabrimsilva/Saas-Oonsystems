@@ -15,6 +15,8 @@ import { supabase } from '@/lib/supabase'
 import type { PerfilUsuario } from '@/types/estabelecimento'
 import { aplicarModulos, moduloService } from '@/services/moduloService'
 import { informarModalidade } from '@/features/modalidade/useModalidade'
+import { useStatusFiscal } from '@/features/fiscal/useStatusFiscal'
+import { permissoesFiscais, podeAcessarPaginaFiscal } from '@/features/fiscal/permissoes'
 
 export type Funcao = 'atendente' | 'garcom' | 'entregador' | null
 
@@ -45,6 +47,10 @@ export interface Permissoes {
   podeAcessarEntregadores: boolean
   /** Produtos › Complementos (só administradores, com o módulo ligado) */
   podeAcessarComplementos: boolean
+  /** Financeiro › Contas a pagar e Fornecedores (administradores; vem com Métricas) */
+  podeAcessarFinanceiro: boolean
+  /** Financeiro › Contas a receber (administradores, com o módulo ligado) */
+  podeAcessarContasReceber: boolean
 }
 
 /**
@@ -74,6 +80,8 @@ const getPermissoesPorFuncao = (funcao: Funcao): Permissoes => {
     podeAcessarDelivery: false,
     podeAcessarEntregadores: false,
     podeAcessarComplementos: false,
+    podeAcessarFinanceiro: false,
+    podeAcessarContasReceber: false,
   }
 
   switch (funcao) {
@@ -136,6 +144,8 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarDelivery: false,
     podeAcessarEntregadores: true,
     podeAcessarComplementos: false,
+    podeAcessarFinanceiro: false,
+    podeAcessarContasReceber: false,
   }
 
   if (perfil === 'operador') {
@@ -156,6 +166,8 @@ const getPermissoesPorPerfil = (perfil: PerfilUsuario): Permissoes => {
     podeAcessarDelivery: true,
     podeAcessarEntregadores: true,
     podeAcessarComplementos: true,
+    podeAcessarFinanceiro: true,
+    podeAcessarContasReceber: true,
   }
 }
 
@@ -278,6 +290,8 @@ export function usePermissoes() {
             podeAcessarDelivery: false,
             podeAcessarEntregadores: false,
             podeAcessarComplementos: false,
+            podeAcessarFinanceiro: false,
+            podeAcessarContasReceber: false,
           })
           return
         }
@@ -344,6 +358,13 @@ export function usePermissoes() {
     [permissoesBase, modulos]
   )
 
+  // Módulo Fiscal: recurso por estabelecimento (Super Admin) + perfil do usuário
+  const statusFiscal = useStatusFiscal()
+  const fiscal = useMemo(
+    () => permissoesFiscais(perfil, permissoesBase.funcao, statusFiscal),
+    [perfil, permissoesBase.funcao, statusFiscal.contratado, statusFiscal.historico] // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
   /**
    * Verifica se o usuário pode acessar uma página específica
    */
@@ -398,6 +419,17 @@ export function usePermissoes() {
     if (pagina === 'metricas') {
       return permissoes.podeAcessarMetricas
     }
+    // Financeiro (abas ao lado das Métricas)
+    if (pagina === 'contas-pagar' || pagina === 'fornecedores') {
+      return permissoes.podeAcessarFinanceiro
+    }
+    if (pagina === 'contas-receber') {
+      return permissoes.podeAcessarContasReceber
+    }
+    // Caixa do PDV
+    if (pagina === 'historico-caixas') {
+      return permissoes.podeAcessarPDV
+    }
     // Multi-estabelecimento
     if (pagina === 'estabelecimentos') {
       return permissoes.podeAcessarEstabelecimentos
@@ -428,6 +460,10 @@ export function usePermissoes() {
     if (pagina.startsWith('pizzaria-')) {
       return permissoes.podeAcessarPizzaria
     }
+    // Fiscal: só com o recurso contratado (ou histórico) e a permissão do perfil
+    if (pagina.startsWith('fiscal-')) {
+      return podeAcessarPaginaFiscal(pagina, fiscal)
+    }
     // Caixa de sugestões: qualquer usuário do cliente
     if (pagina === 'sugestoes') {
       return perfil !== null
@@ -456,7 +492,10 @@ export function usePermissoes() {
     permissoes.podeAcessarDelivery,
     permissoes.podeAcessarEntregadores,
     permissoes.podeAcessarComplementos,
+    permissoes.podeAcessarFinanceiro,
+    permissoes.podeAcessarContasReceber,
     perfil,
+    fiscal,
   ])
 
   return {
@@ -473,5 +512,8 @@ export function usePermissoes() {
     podeGerenciarUsuarios: perfil === 'administrador_geral' || perfil === 'administrador_estabelecimento',
     podeTrocarEstabelecimento: perfil === 'administrador_geral',
     podeVerAuditoria: perfil === 'administrador_geral' || perfil === 'administrador_estabelecimento',
+    /** Módulo Fiscal (NFC-e) */
+    fiscal,
+    statusFiscal,
   }
 }

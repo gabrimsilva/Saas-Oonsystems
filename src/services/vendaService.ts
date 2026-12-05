@@ -495,6 +495,19 @@ class VendaService {
    * @param pedido - Dados do pedido delivery
    * @returns Venda criada
    */
+  /** Venda já criada para este pedido online (evita venda e baixa em dobro). */
+  async buscarVendaDoPedido(pedidoId: string | null | undefined): Promise<Sale | null> {
+    if (!pedidoId) return null
+    const { data } = await supabase
+      .from('sales')
+      .select('*')
+      .eq('estabelecimento_id', tenantId())
+      .eq('pedido_id', pedidoId)
+      .limit(1)
+      .maybeSingle()
+    return (data as Sale | null) ?? null
+  }
+
   async criarVendaDelivery(pedido: any): Promise<Sale> {
     try {
       // Gerar número da venda
@@ -519,7 +532,9 @@ class VendaService {
         sale_type: 'DELIVERY',
         items: itensEnriquecidos,
         notes: `Pedido Delivery #${pedido.codigo_pedido || pedido.pedido_id} - Cliente: ${pedido.cliente_nome} ${pedido.cliente_sobrenome || ''}`,
-        created_by: user?.id || null
+        created_by: user?.id || null,
+        // Liga a venda ao pedido (NFC-e de entrega e proteção contra venda em dobro)
+        pedido_id: pedido.pedido_id || null
       })
 
       // Inserir venda

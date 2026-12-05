@@ -41,7 +41,7 @@ export interface IComandaService {
   ): Promise<ComandaSupabase>
   cancelar(id: string): Promise<ComandaSupabase>
   excluir(id: string): Promise<void>
-  moverParaHistorico(comanda: ComandaSupabase): Promise<void>
+  moverParaHistorico(comanda: ComandaSupabase): Promise<string | null>
   enriquecerItensComCusto(itens: any[]): Promise<any[]>
   salvarOuAtualizar(comanda: {
     numero_comanda: number
@@ -307,7 +307,7 @@ const comandaServiceImpl: IComandaService = {
    * Mover comanda para histórico ao finalizar
    * @param comanda - Comanda a ser movida para o histórico
    */
-  async moverParaHistorico(comanda: ComandaSupabase): Promise<void> {
+  async moverParaHistorico(comanda: ComandaSupabase): Promise<string | null> {
     // Pegar usuário atual
     const { data: session } = await supabase.auth.getSession()
     const userId = session?.session?.user?.id
@@ -356,14 +356,18 @@ const comandaServiceImpl: IComandaService = {
       historicoData.pagamento_2_valor = comanda.pagamento_2_valor
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('historico_comandas')
       .insert(comTenant(historicoData))
+      .select('id')
+      .single()
 
     if (error) {
       console.error('Erro ao mover comanda para histórico:', error)
       throw new Error(`Erro ao mover comanda para histórico: ${error.message}`)
     }
+    // id do histórico: origem da NFC-e da comanda (Módulo Fiscal)
+    return data?.id ?? null
   },
 
   /**

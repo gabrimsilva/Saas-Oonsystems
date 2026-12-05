@@ -17,6 +17,7 @@ import { DIVISAO_INICIAL, resolverDivisao, type PagamentoDivididoResolvido } fro
 import { format, addDays } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { useModalidade } from '@/features/modalidade/useModalidade'
+import { CampoCpfNota, cpfNotaInvalido, useMostrarCpfNota } from '@/features/fiscal/CampoCpfNota'
 
 interface ModalFinalizarPedidoProps {
   isOpen: boolean
@@ -29,6 +30,8 @@ interface ModalFinalizarPedidoProps {
     prazoDias?: number
     numeroParcelas?: number
     nomeCliente?: string
+    /** CPF/CNPJ do consumidor para a NFC-e (Módulo Fiscal) */
+    cpfNota?: string
     /** Preenchido quando formaPagamento = 'dividido' */
     pagamentoDividido?: PagamentoDivididoResolvido
   }) => void
@@ -64,6 +67,8 @@ export default function ModalFinalizarPedido({
   const [numeroParcelas, setNumeroParcelas] = useState('3')
   const [nomeCliente, setNomeCliente] = useState('')
   const [divisao, setDivisao] = useState(DIVISAO_INICIAL)
+  const mostrarCpfNota = useMostrarCpfNota()
+  const [cpfNota, setCpfNota] = useState('')
 
   // 🐛 DEBUG: Log para verificar remontagem do modal
   useEffect(() => {
@@ -90,12 +95,15 @@ export default function ModalFinalizarPedido({
     setNumeroParcelas('3')
     setNomeCliente('')
     setDivisao(DIVISAO_INICIAL)
+    setCpfNota('')
   }, [isOpen])
 
   const dividido = !consumoInterno && formaPagamento === 'dividido'
   const pagamentoDividido = dividido ? resolverDivisao(total, divisao) : null
 
   const handleConfirmar = () => {
+    if (mostrarCpfNota && !consumoInterno && cpfNotaInvalido(cpfNota)) return
+    const cpf = mostrarCpfNota && !consumoInterno ? cpfNota.replace(/\D/g, '') || undefined : undefined
     if (dividido) {
       if (!pagamentoDividido) return
       onConfirmar({
@@ -104,6 +112,7 @@ export default function ModalFinalizarPedido({
         valorTroco: pagamentoDividido.trocoPara,
         consumoInterno: false,
         nomeCliente: nomeCliente.trim() || undefined,
+        cpfNota: cpf,
         pagamentoDividido,
       })
       return
@@ -116,7 +125,8 @@ export default function ModalFinalizarPedido({
       consumoInterno,
       prazoDias: (!consumoInterno && formaPagamento === 'aPrazo') ? (parseInt(prazoDias) || 7) : undefined,
       numeroParcelas: (!consumoInterno && formaPagamento === 'aPrazo') ? (parseInt(numeroParcelas) || 3) : undefined,
-      nomeCliente: (!consumoInterno && nomeCliente.trim()) ? nomeCliente.trim() : undefined
+      nomeCliente: (!consumoInterno && nomeCliente.trim()) ? nomeCliente.trim() : undefined,
+      cpfNota: cpf
     })
   }
 
@@ -222,6 +232,10 @@ export default function ModalFinalizarPedido({
               Facilita identificar a venda no histórico
             </p>
           </div>
+
+          {mostrarCpfNota && !consumoInterno && (
+            <CampoCpfNota id="pdv-cpf-nota" valor={cpfNota} onChange={setCpfNota} disabled={processando} />
+          )}
 
           {formaPagamento === 'aPrazo' && (
             <div className="space-y-3 p-3 bg-warning/10 border border-warning/30 rounded-lg">

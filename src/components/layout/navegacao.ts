@@ -19,6 +19,10 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  FileCheck2,
+  FileText,
+  FileWarning,
+  Gauge,
   FileClock,
   History,
   Hourglass,
@@ -35,9 +39,10 @@ import {
   ShoppingBag,
   Store,
   SwatchBook,
-  TrendingUp,
   UserCog,
   Users,
+  Vault,
+  Wallet,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
@@ -49,6 +54,10 @@ export interface ItemMenu {
   submenu?: ItemMenu[]
   /** Só abre/fecha o submenu (não tem página própria) */
   apenasGrupo?: boolean
+  /** Páginas mostradas como abas dentro do item (ex.: Financeiro) */
+  abas?: string[]
+  /** Página aberta ao clicar (preenchido por filtrarMenu: a 1ª permitida) */
+  destino?: string
 }
 
 export interface GrupoMenu {
@@ -65,7 +74,10 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         id: 'pdv',
         titulo: 'PDV',
         icone: Store,
-        submenu: [{ id: 'historico-vendas', titulo: 'Histórico de vendas', icone: Receipt }],
+        submenu: [
+          { id: 'historico-vendas', titulo: 'Histórico de vendas', icone: Receipt },
+          { id: 'historico-caixas', titulo: 'Histórico de caixas', icone: Vault },
+        ],
       },
       {
         id: 'pedidos',
@@ -83,6 +95,18 @@ export const GRUPOS_MENU: GrupoMenu[] = [
         submenu: [{ id: 'historico-comandas', titulo: 'Histórico de comandas', icone: History }],
       },
       { id: 'entregadores', titulo: 'Entregadores', icone: Bike },
+      {
+        id: 'fiscal',
+        titulo: 'Fiscal',
+        icone: FileCheck2,
+        apenasGrupo: true,
+        submenu: [
+          { id: 'fiscal-visao-geral', titulo: 'Visão geral', icone: Gauge },
+          { id: 'fiscal-notas', titulo: 'Notas fiscais', icone: FileText },
+          { id: 'fiscal-pendencias', titulo: 'Pendências fiscais', icone: FileWarning },
+          { id: 'fiscal-configuracoes', titulo: 'Configurações fiscais', icone: Settings2 },
+        ],
+      },
     ],
   },
   {
@@ -123,7 +147,8 @@ export const GRUPOS_MENU: GrupoMenu[] = [
   {
     titulo: 'Gestão',
     itens: [
-      { id: 'metricas', titulo: 'Métricas', icone: TrendingUp },
+      // Financeiro: Métricas, Contas a pagar, Contas a receber e Fornecedores em abas
+      { id: 'metricas', titulo: 'Financeiro', icone: Wallet, abas: ['contas-pagar', 'contas-receber', 'fornecedores'] },
       { id: 'usuarios', titulo: 'Usuários', icone: UserCog },
       { id: 'funcionarios', titulo: 'Funcionários', icone: Users },
       { id: 'estabelecimentos', titulo: 'Estabelecimentos', icone: Building2 },
@@ -159,6 +184,7 @@ const PAGINAS_RELACIONADAS: Record<string, string[]> = {
   categorias: ['nova-categoria', 'editar-categoria'],
   'estoque-produtos': ['estoque', 'novo-item-estoque', 'editar-item-estoque'],
   funcionarios: ['novo-funcionario', 'editar-funcionario'],
+  metricas: ['contas-pagar', 'contas-receber', 'fornecedores'],
 }
 
 /** Título das páginas que não estão no menu */
@@ -172,6 +198,10 @@ const TITULOS_EXTRAS: Record<string, string> = {
   'editar-item-estoque': 'Editar item de estoque',
   'novo-funcionario': 'Novo funcionário',
   'editar-funcionario': 'Editar funcionário',
+  metricas: 'Métricas',
+  'contas-pagar': 'Contas a pagar',
+  'contas-receber': 'Contas a receber',
+  fornecedores: 'Fornecedores',
 }
 
 export function itemAtivo(itemId: string, paginaAtual: string): boolean {
@@ -194,10 +224,9 @@ export function filtrarMenu(podeAcessarPagina: (pagina: string) => boolean): Gru
       .map((item) => ({
         ...item,
         submenu: item.submenu?.filter((sub) => podeAcessarPagina(sub.id)),
+        destino: [item.id, ...(item.abas ?? [])].find((p) => item.id === 'dashboard' || podeAcessarPagina(p)),
       }))
-      .filter((item) =>
-        item.apenasGrupo ? (item.submenu?.length ?? 0) > 0 : item.id === 'dashboard' || podeAcessarPagina(item.id),
-      ),
+      .filter((item) => (item.apenasGrupo ? (item.submenu?.length ?? 0) > 0 : !!item.destino)),
   })).filter((grupo) => grupo.itens.length > 0)
 }
 
@@ -206,8 +235,8 @@ export function localizarPagina(paginaAtual: string): { titulo: string; trilha: 
   for (const grupo of GRUPOS_MENU) {
     for (const item of grupo.itens) {
       if (itemAtivo(item.id, paginaAtual)) {
-        const titulo = item.id === paginaAtual ? item.titulo : TITULOS_EXTRAS[paginaAtual] ?? item.titulo
-        return { titulo, trilha: item.id === paginaAtual ? [grupo.titulo] : [grupo.titulo, item.titulo] }
+        const titulo = item.id === paginaAtual && !item.abas ? item.titulo : TITULOS_EXTRAS[paginaAtual] ?? item.titulo
+        return { titulo, trilha: item.id === paginaAtual && !item.abas ? [grupo.titulo] : [grupo.titulo, item.titulo] }
       }
       for (const sub of item.submenu ?? []) {
         if (itemAtivo(sub.id, paginaAtual)) {

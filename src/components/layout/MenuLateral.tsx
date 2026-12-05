@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { useRespostasSugestoes } from '@/hooks/useRespostasSugestoes'
 import { ramoAtivo, itemAtivo, type GrupoMenu, type ItemMenu } from './navegacao'
 import { useModalidade } from '@/features/modalidade/useModalidade'
+import { useAlertaContasPagar } from '@/features/financeiro/useAlertaContasPagar'
 
 interface MenuLateralProps {
   grupos: GrupoMenu[]
@@ -36,8 +37,16 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
   // Food chama o catálogo de Cardápio (só o nome; as telas são as mesmas)
   const { recursos } = useModalidade()
   const nomeGrupo = (titulo: string) => titulo.replace('Catálogo', recursos.nomeCatalogo)
-  const selos: Record<string, { n: number; rotulo: string }> = {
+  // Contas a pagar vencidas ou vencendo em 7 dias (aviso discreto, só para quem vê o Financeiro)
+  const temFinanceiro = grupos.some((g) => g.itens.some((i) => i.id === 'metricas'))
+  const contasAlerta = useAlertaContasPagar(temFinanceiro)
+  const selos: Record<string, { n: number; rotulo: string; sutil?: boolean }> = {
     sugestoes: { n: respostasNovas, rotulo: respostasNovas === 1 ? '1 resposta nova' : `${respostasNovas} respostas novas` },
+    metricas: {
+      n: contasAlerta,
+      rotulo: contasAlerta === 1 ? '1 conta a pagar vencendo' : `${contasAlerta} contas a pagar vencendo`,
+      sutil: true,
+    },
   }
 
   // Abre automaticamente o submenu da página atual
@@ -71,7 +80,7 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
 
     // Grupo sem página própria (Configurações): abre o submenu; recolhido, vai ao 1º subitem
     const clicar = () => {
-      if (!item.apenasGrupo) onNavegar(item.id)
+      if (!item.apenasGrupo) onNavegar(item.destino ?? item.id)
       else if (recolhido) onNavegar(item.submenu![0].id)
       else alternar(item.id)
     }
@@ -97,9 +106,15 @@ export default function MenuLateral({ grupos, paginaAtual, onNavegar, recolhido 
               <Icone className={cn('size-[18px] shrink-0', ativoProprio || (recolhido && ramo) ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
               {!recolhido && <span className="truncate">{item.titulo}</span>}
               {selo && (recolhido ? (
-                <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" aria-label={selo.rotulo} />
+                <span className={cn('absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar', selo.sutil ? 'bg-warning' : 'bg-destructive')} aria-label={selo.rotulo} />
               ) : (
-                <span className="ml-auto rounded-full bg-destructive px-1.5 py-px text-[11px] font-semibold tabular-nums text-white" title={selo.rotulo}>
+                <span
+                  className={cn(
+                    'ml-auto rounded-full px-1.5 py-px text-[11px] font-semibold tabular-nums',
+                    selo.sutil ? 'bg-warning/15 text-warning-foreground' : 'bg-destructive text-white',
+                  )}
+                  title={selo.rotulo}
+                >
                   <span aria-hidden="true">{selo.n}</span>
                   <span className="sr-only">{selo.rotulo}</span>
                 </span>

@@ -230,7 +230,7 @@ export default function ConfiguracaoImpressao({ fontSizes: propFontSizes, onFont
         configuracaoService.salvar(
           'impressao_automatica_pdv',
           configuracoes.impressaoAutomaticaPDV.toString(),
-          'Ativar impressão automática de cupom fiscal ao finalizar venda no PDV',
+          'Ativar impressão automática do comprovante de venda (não fiscal) ao finalizar venda no PDV',
           'booleano',
           'impressao'
         ),
@@ -667,7 +667,7 @@ export default function ConfiguracaoImpressao({ fontSizes: propFontSizes, onFont
               <div className="space-y-0.5">
                 <span className="text-sm font-medium">Impressão Automática no PDV</span>
                 <p className="text-sm text-muted-foreground">
-                  Imprime cupom fiscal automaticamente ao finalizar venda no PDV
+                  Imprime o comprovante de venda (não fiscal) ao finalizar venda no PDV. A NFC-e é configurada no módulo Fiscal.
                 </p>
               </div>
               <Switch

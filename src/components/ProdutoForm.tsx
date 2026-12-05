@@ -33,9 +33,11 @@ interface ProdutoFormProps {
   onSave: (produto: any) => void
   onCancel: () => void
   saving?: boolean
+  /** Seção adicional antes dos botões (ex.: Informações fiscais) */
+  secaoExtra?: React.ReactNode
 }
 
-export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, saving = false }: ProdutoFormProps) {
+export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, saving = false, secaoExtra }: ProdutoFormProps) {
   // Food não tem preço de atacado (o valor já salvo é mantido)
   const { recursos } = useModalidade()
   const [categorias, setCategorias] = useState<Categoria[]>([])
@@ -366,6 +368,8 @@ export default function ProdutoForm({ produtoParaEditar, onSave, onCancel, savin
           </button>
         </div>
       </div>
+
+      {secaoExtra}
 
       <div className="flex justify-end gap-3 pt-4 border-t">
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>

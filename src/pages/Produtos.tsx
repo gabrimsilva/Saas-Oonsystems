@@ -10,6 +10,7 @@ import CategoriaTabs from "@/components/CategoriaTabs"
 import { useNavigation } from "@/contexts/NavigationContext"
 import { produtoService, categoriaService, type ProdutoSupabase, type CategoriaSupabase } from "@/services"
 import { CabecalhoPagina } from '@/components/ui/feedback'
+import { BarraFiscalProdutos, SeloFiscal, useFiscalProdutos } from '@/features/fiscal/FiscalProdutos'
 
 type Categoria = CategoriaSupabase
 
@@ -33,6 +34,10 @@ export default function Produtos() {
   const [saving, setSaving] = useState(false)
   const [limpandoImagens, setLimpandoImagens] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Módulo Fiscal: selo por produto, filtro de pendências e edição em lote
+  const fiscalProdutos = useFiscalProdutos()
+  const [somentePendenciaFiscal, setSomentePendenciaFiscal] = useState(false)
+  const seloFiscal = (id: string) => (fiscalProdutos.ativo ? <SeloFiscal completo={fiscalProdutos.completo(id)} /> : undefined)
 
   // Carregar dados do Supabase
   useEffect(() => {
@@ -213,9 +218,17 @@ export default function Produtos() {
         </div>
       </div>
 
+      <BarraFiscalProdutos
+        produtos={produtos}
+        fiscal={fiscalProdutos}
+        somentePendentes={somentePendenciaFiscal}
+        onSomentePendentes={setSomentePendenciaFiscal}
+      />
+
       {/* Filtrar produtos por busca e categoria */}
       {(() => {
         const produtosFiltrados = produtos.filter(produto => {
+          if (fiscalProdutos.ativo && somentePendenciaFiscal && fiscalProdutos.completo(produto.id)) return false
           // Filtro de busca
           const matchBusca = produto.nome.toLowerCase().includes(termoBusca.toLowerCase()) ||
             produto.descricao.toLowerCase().includes(termoBusca.toLowerCase()) ||
@@ -266,6 +279,7 @@ export default function Produtos() {
                       produto={produto}
                       onEditar={handleEditarProduto}
                       onExcluir={handleExcluirProduto}
+                      selo={seloFiscal(produto.id)}
                     />
                   ))}
                 </div>
@@ -301,6 +315,7 @@ export default function Produtos() {
                         produto={produto}
                         onEditar={handleEditarProduto}
                         onExcluir={handleExcluirProduto}
+                        selo={seloFiscal(produto.id)}
                       />
                     ))}
                   </div>

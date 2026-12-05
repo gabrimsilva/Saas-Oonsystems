@@ -53,6 +53,9 @@ import { itensParaEstoque } from '@/features/pizzaria/itemPizza'
 import EscolherComplementosModal from '@/features/complementos/EscolherComplementosModal'
 import { precificarComplementos, useComplementosVenda, type ComplementosDoItem } from '@/features/complementos/complementosService'
 import type { EntradaComplementos } from '@/features/complementos/complementos'
+import { emitirNfceDaVenda } from '@/features/fiscal/emissaoNfce'
+import { useStatusFiscal } from '@/features/fiscal/useStatusFiscal'
+import { CampoCpfNota, cpfNotaInvalido } from '@/features/fiscal/CampoCpfNota'
 
 interface ItemComanda {
   id: string
@@ -119,6 +122,10 @@ export default function Comandas() {
   const [modalVarianteAberto, setModalVarianteAberto] = useState(false)
   const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoPDV | null>(null)
   const [modalFinalizarAberto, setModalFinalizarAberto] = useState(false)
+  // Módulo Fiscal: NFC-e emitida ao finalizar (a impressão da comanda de cozinha não emite)
+  const statusFiscal = useStatusFiscal()
+  const mostrarCpfNota = statusFiscal.contratado && statusFiscal.pedir_cpf
+  const [cpfNota, setCpfNota] = useState('')
   const [divisaoComanda, setDivisaoComanda] = useState(DIVISAO_INICIAL)
   const [modalScannerAberto, setModalScannerAberto] = useState(false)
 
@@ -975,7 +982,10 @@ export default function Comandas() {
 
   // Pagamento dividido começa limpo a cada abertura do modal
   useEffect(() => {
-    if (modalFinalizarAberto) setDivisaoComanda(DIVISAO_INICIAL)
+    if (modalFinalizarAberto) {
+      setDivisaoComanda(DIVISAO_INICIAL)
+      setCpfNota('')
+    }
   }, [modalFinalizarAberto])
 
   const comandaDividida = formaPagamento === 'dividido'
@@ -988,6 +998,10 @@ export default function Comandas() {
     if (!comandaSelecionada || !comandaAtual) return
     if (comandaDividida && !pagamentoDivididoComanda) {
       toast.error('Confira os valores do pagamento dividido.')
+      return
+    }
+    if (mostrarCpfNota && cpfNotaInvalido(cpfNota)) {
+      toast.error('Confira o CPF/CNPJ da nota.')
       return
     }
 
@@ -1055,7 +1069,15 @@ export default function Comandas() {
       }
 
       // Mover para histórico
-      await comandaService.moverParaHistorico(comandaBanco)
+      const historicoId = await comandaService.moverParaHistorico(comandaBanco)
+      if (historicoId) {
+        emitirNfceDaVenda(statusFiscal, {
+          tipo: 'comanda',
+          id: historicoId,
+          rotulo: `Comanda ${comandaBanco.numero_comanda}`,
+          cpf: mostrarCpfNota ? cpfNota.replace(/\D/g, '') || null : null,
+        })
+      }
 
       // Excluir comanda da tabela principal
       await comandaService.excluir(comandaBanco.id)
@@ -1593,6 +1615,10 @@ export default function Comandas() {
                 disabled={finalizando}
                 idBase="comanda-divisao"
               />
+            )}
+
+            {mostrarCpfNota && (
+              <CampoCpfNota id="comanda-cpf-nota" valor={cpfNota} onChange={setCpfNota} disabled={finalizando} />
             )}
 
             {/* Resumo Simplificado */}

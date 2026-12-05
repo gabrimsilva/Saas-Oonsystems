@@ -4,6 +4,8 @@ import { useNavigate, useParams } from "react-router-dom"
 import ProdutoForm from "@/components/ProdutoForm"
 import { produtoService, categoriaService, type ProdutoSupabase } from "@/services"
 import { CarregandoPagina, CabecalhoPagina } from '@/components/ui/feedback'
+import { SecaoFiscalProduto, salvarSecaoFiscal, useSecaoFiscalProduto } from '@/features/fiscal/SecaoFiscalProduto'
+import toast from 'react-hot-toast'
 
 interface Produto extends ProdutoSupabase {
   categoria: string
@@ -18,6 +20,7 @@ export default function EditarProduto() {
   const navigate = useNavigate()
   const { id: produtoId } = useParams<{ id: string }>()
   const [produto, setProduto] = useState<Produto | null>(null)
+  const secaoFiscal = useSecaoFiscalProduto(produtoId)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,6 +98,11 @@ export default function EditarProduto() {
 
       // Atualizar produto
       await produtoService.atualizar(produtoId!, produtoParaSalvar)
+      try {
+        await salvarSecaoFiscal(produtoId!, secaoFiscal)
+      } catch (errFiscal) {
+        toast.error(errFiscal instanceof Error ? errFiscal.message : 'Produto salvo, mas as informações fiscais não foram gravadas.')
+      }
       console.log('✅ Produto atualizado com sucesso')
 
       console.log('🎉 Produto atualizado completamente!')
@@ -134,6 +142,7 @@ export default function EditarProduto() {
         onSave={handleSave}
         onCancel={handleCancel}
         saving={saving}
+        secaoExtra={<SecaoFiscalProduto secao={secaoFiscal} disabled={saving} />}
       />
     </div>
   )

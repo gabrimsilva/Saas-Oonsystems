@@ -11,6 +11,7 @@ import {
   Blocks,
   Building2,
   CalendarClock,
+  FileCheck2,
   FileText,
   Hourglass,
   Package,
@@ -53,10 +54,11 @@ import { ModalRegistrarPagamento } from './ModaisMensalidade'
 import { EstadoVazio } from '@/components/ui/feedback'
 import { useTabelaResponsiva } from '@/hooks/useTabelaResponsiva'
 import { SeloModalidade } from './SeloModalidade'
+import { ModalFiscal } from './ModalFiscal'
 
 type FiltroStatus = 'todos' | 'ativo' | 'trial' | 'expirado' | 'suspenso' | 'cancelado'
 
-type Acao = 'editar' | 'plano' | 'pagamento' | 'prazos' | 'bloqueio' | 'ativacao' | 'usuarios' | 'modulos' | 'detalhes' | 'excluir'
+type Acao = 'editar' | 'plano' | 'pagamento' | 'prazos' | 'bloqueio' | 'ativacao' | 'usuarios' | 'modulos' | 'fiscal' | 'detalhes' | 'excluir'
 
 const FILTROS: Array<{ id: FiltroStatus; rotulo: string }> = [
   { id: 'todos', rotulo: 'Todos' },
@@ -136,6 +138,7 @@ export default function ClientesPage() {
       },
       { acao: 'usuarios', titulo: 'Usuários', icone: <Users className="h-4 w-4" />, cor: 'text-sky-600' },
       { acao: 'modulos', titulo: 'Módulos', icone: <Blocks className="h-4 w-4" />, cor: 'text-foreground/80' },
+      { acao: 'fiscal', titulo: 'Módulo Fiscal (NFC-e)', icone: <FileCheck2 className="h-4 w-4" />, cor: 'text-foreground/80' },
       { acao: 'detalhes', titulo: 'Detalhes e histórico', icone: <FileText className="h-4 w-4" />, cor: 'text-foreground/80' },
       { acao: 'excluir', titulo: 'Excluir', icone: <Trash2 className="h-4 w-4" />, cor: 'text-destructive' },
     ]
@@ -328,6 +331,7 @@ export default function ClientesPage() {
       {aberto?.acao === 'ativacao' && <ModalAtivacao cliente={aberto.cliente} onFechar={fechar} onAlterado={recarregar} />}
       {aberto?.acao === 'usuarios' && <ModalUsuarios cliente={aberto.cliente} onFechar={fechar} onAlterado={recarregar} />}
       {aberto?.acao === 'modulos' && <ModalModulos cliente={aberto.cliente} onFechar={fechar} />}
+      {aberto?.acao === 'fiscal' && <ModalFiscal cliente={aberto.cliente} onFechar={fechar} />}
       {aberto?.acao === 'detalhes' && <ModalDetalhes cliente={aberto.cliente} planos={planos} onFechar={fechar} />}
       {aberto?.acao === 'excluir' && <ModalExcluir cliente={aberto.cliente} onFechar={fechar} onAlterado={recarregar} />}
     </div>

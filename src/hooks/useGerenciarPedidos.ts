@@ -5,6 +5,8 @@ import { filtrarPedidosAtivos } from '@/utils/pedidosFiltros'
 import { useError, ErrorType, ErrorSeverity } from '@/contexts/ErrorContext'
 import { withRetry, RETRY_PRESETS } from '@/utils/retry'
 import toast from 'react-hot-toast'
+import { emitirNfceDaVenda } from '@/features/fiscal/emissaoNfce'
+import { useStatusFiscal } from '@/features/fiscal/useStatusFiscal'
 
 /**
  * Retorno do hook useGerenciarPedidos
@@ -45,6 +47,10 @@ export function useGerenciarPedidos(
   notificacoesAtivas: boolean = true
 ): UseGerenciarPedidosReturn {
   const [pedidos, setPedidos] = useState<PedidoSupabase[]>([])
+  // Situação do Módulo Fiscal (lida na hora de finalizar, sem recriar callbacks)
+  const statusFiscalAtual = useStatusFiscal()
+  const statusFiscalRef = useRef(statusFiscalAtual)
+  statusFiscalRef.current = statusFiscalAtual
   const [loading, setLoading] = useState(true)
   const [novoPedidoRecebido, setNovoPedidoRecebido] = useState(false)
   const pedidosAnteriores = useRef<string[]>([])
@@ -134,6 +140,13 @@ export function useGerenciarPedidos(
           
           if (resultado.sucesso && resultado.venda) {
             toast.success(`Pedido finalizado! Venda: ${resultado.venda?.sale_number}`)
+            // NFC-e emitida na conclusão do pedido (não na criação pelo cardápio);
+            // uma nota por venda: a Edge Function não duplica
+            emitirNfceDaVenda(statusFiscalRef.current, {
+              tipo: 'venda',
+              id: resultado.venda.id,
+              rotulo: `Pedido #${pedidoAtual.codigo_pedido || pedidoAtual.pedido_id}`,
+            })
             console.log(`✅ Venda criada: ${resultado.venda?.sale_number}`)
           } else {
             // Não falhar completamente, apenas avisar

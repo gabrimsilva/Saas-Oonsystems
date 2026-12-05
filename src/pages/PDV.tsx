@@ -25,6 +25,7 @@ import ModalDescontoItem from "@/components/pdv/ModalDescontoItem"
 import { type ProdutoPDV, type DadosClientePDV, type TipoDescontoItem } from "@/components/pdv/types"
 import { useCarrinhoPDV } from "@/hooks/useCarrinhoPDV"
 import { useFinalizarVendaPDV } from "@/hooks/useFinalizarVendaPDV"
+import { AvisoCaixaObrigatorio, BarraCaixa, useCaixaAtual } from "@/features/caixa/CaixaPDV"
 import toast from "react-hot-toast"
 import { Kbd } from '@/components/ui/kbd'
 import { useAtalhos } from '@/hooks/useAtalhos'
@@ -38,6 +39,8 @@ import type { MontagemPizza } from '@/features/pizzaria/montagem'
 import EscolherComplementosModal from '@/features/complementos/EscolherComplementosModal'
 import { precificarComplementos, useComplementosVenda } from '@/features/complementos/complementosService'
 import type { EntradaComplementos } from '@/features/complementos/complementos'
+import { emitirNfceDaVenda } from '@/features/fiscal/emissaoNfce'
+import { useStatusFiscal } from '@/features/fiscal/useStatusFiscal'
 
 /**
  * Página PDV (Ponto de Venda)
@@ -93,6 +96,10 @@ export default function PDV() {
     } = useCarrinhoPDV(categorias)
 
     const { processando, finalizarVenda } = useFinalizarVendaPDV()
+    // Caixa do dia (abertura, sangria, fechamento); pode ser obrigatório por loja
+    const caixa = useCaixaAtual()
+    const caixaBloqueia = caixa.disponivel && !caixa.carregando && caixa.exigir && !caixa.sessao
+    const statusFiscal = useStatusFiscal()
 
     // 🐛 DEBUG: Log para verificar remontagem do componente
     useEffect(() => {
@@ -379,6 +386,13 @@ export default function PDV() {
 
     // Handler para iniciar finalização do pedido (simplificado)
     const handleFinalizarPedido = () => {
+        if (caixaBloqueia) {
+            setMensagemDialog({
+                titulo: 'Caixa fechado',
+                descricao: 'Abra o caixa para finalizar vendas no PDV.'
+            })
+            return
+        }
         if (carrinho.length === 0) {
             setMensagemDialog({
                 titulo: 'Atenção',
@@ -402,6 +416,7 @@ export default function PDV() {
         valorTroco?: number
         consumoInterno?: boolean
         nomeCliente?: string
+        cpfNota?: string
         pagamentoDividido?: PagamentoDivididoResolvido
     }) => {
         const resultado = await finalizarVenda({
@@ -416,6 +431,10 @@ export default function PDV() {
         })
 
         if (resultado.sucesso) {
+            // NFC-e (Módulo Fiscal): a venda já está salva; a emissão segue em segundo plano
+            if (!dadosPagamento.consumoInterno && resultado.vendaId) {
+                emitirNfceDaVenda(statusFiscal, { tipo: 'venda', id: resultado.vendaId, rotulo: `Venda #${resultado.numeroVenda}`, cpf: dadosPagamento.cpfNota })
+            }
             limparCarrinho()
             setModalFinalizarAberto(false)
             setMensagemDialog({
@@ -448,6 +467,9 @@ export default function PDV() {
                 <CabecalhoPagina titulo="Ponto de venda (PDV)" descricao="Registre pedidos diretamente pelo sistema" icone={Calculator} />
             </div>
 
+            <BarraCaixa caixa={caixa} />
+
+            {caixaBloqueia ? <AvisoCaixaObrigatorio caixa={caixa} /> : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
                 {/* Coluna de Produtos */}
                 <div className="lg:col-span-2 space-y-4 lg:space-y-6">
@@ -559,6 +581,7 @@ export default function PDV() {
                     }}
                 />
             </div>
+            )}
 
             {/* Modals (sem modal de cliente) */}
             <ModalFinalizarPedido
